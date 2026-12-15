@@ -2,13 +2,13 @@
 
 A plain-language summary of everything built so far, the decisions behind it, and where things live. Written so a separate planning conversation (e.g. ChatGPT) can carry the product strategy, while coding continues with Claude Code in this repository.
 
-Last updated: 2026-12-15. Code as of commit `714da3e` on branch `claude/hopeful-mayer-8vdcyy`.
+Last updated: 2026-12-15, after Phase E2 (the month dashboard) was built. Branch `claude/hopeful-mayer-8vdcyy`.
 
 ---
 
 ## 1. What it is, in one paragraph
 
-**Household Money** is a private Mac app that helps one couple see where their money comes from and goes. You drop in your bank and credit card **PDF statements**; the app reads them **on the Mac**, checks they add up, and lets you review, categorize and (next) see a simple dashboard. Nothing leaves the computer: no bank connections, no cloud, no AI services. It is built for a 2017 Intel MacBook Air on macOS Monterey and must stay simple, friendly and jargon-free, with a warm look inspired by early-1990s *Backyard Baseball*, without feeling childish.
+**Household Money** is a private Mac app that helps one couple see where their money comes from and goes. You drop in your bank and credit card **PDF statements**; the app reads them **on the Mac**, checks they add up, and lets you review, categorize and see a simple month dashboard. Nothing leaves the computer: no bank connections, no cloud, no AI services. It is built for a 2017 Intel MacBook Air on macOS Monterey and must stay simple, friendly and jargon-free, with a warm look inspired by early-1990s *Backyard Baseball*, without feeling childish.
 
 ## 2. Where things stand
 
@@ -19,7 +19,7 @@ Last updated: 2026-12-15. Code as of commit `714da3e` on branch `claude/hopeful-
 | C. Backup & restore | Encrypted backup file you save anywhere; two-step restore | ✅ Done |
 | D. PDF import | Reads statements locally, checks balances add up, review before adding | ✅ Done; all 4 real statements import |
 | E1. See & sort | Transaction list, search, filters, change category/name/note, "ready to sort" pile | ✅ Done, tested on the Mac |
-| **E2. Dashboard** | Month at a glance: money in, out, left over, spending by category | ⏭️ **Next** (plan drafted, not approved, no code) |
+| **E2. Dashboard** | Month at a glance: money in, out, left over, where it went and came from, comparisons | ✅ Built and tested on synthetic data; awaiting your check on the Mac |
 | E3. Polish | Illustrations, custom icons, small delights | Later |
 | F. Go-live | Import ~6 months, check a second month's duplicates/transfers, backup | Later |
 
@@ -95,24 +95,21 @@ These come from `PROJECT_PRINCIPLES.md`, which is the official source of truth. 
 - Backups: wherever you chose to save the `.hmbackup` files.
 - The PDFs themselves are never stored by the app.
 
-## 7. Next step: Phase E2 dashboard (drafted, awaiting decisions)
+## 7. Phase E2 dashboard (built)
 
-**Proposed experience:** Home becomes the dashboard once there's data.
-- A month switcher (`◀ March 2026 ▶`) pinned at the top; starts on the **latest full month**.
-- Three big numbers: **Came in · Went out · Left over** (if negative: "Spent $340 more than came in").
-- **Where it went:** a bar per spending category (icon, color, $ and %); click a bar → the transaction list for that month and category.
-- **Where it came from:** Paychecks first, then gifts, refunds, interest, other.
-- Small footer: "Moved between your accounts: $X (not counted)", "N ready to sort", Add statements, Backups.
-- Also requested: **headings stay pinned while scrolling** (transaction list title + filters + day headings; dashboard month switcher; import review column headings and the Add/Cancel bar).
+**What was built**, as decided (details in `PROJECT_PRINCIPLES.md` §13):
+- Home is the dashboard once there's data. It opens on the **latest complete month** (else the latest month with transactions), with ‹ › and a jump list, pinned at the top, and a "✓ Complete month" / "Not a complete month" label.
+- **Came in · Went out · Left over** in whole dollars; when negative, "Spent $340 more than came in" in clay.
+- **Where it went** (largest first, $ and %; Uncategorized grey and dashed with "Sort these") and **Where it came from** (Paychecks first). Every bar opens exactly its transactions with a matching total; ← Home returns to the same month.
+- **Moved between your accounts** is its own clickable line, never in the totals. Footer: ready to sort, all transactions, add statements, backups.
+- **Comparisons** (spending only): "You spent $140 less than in February" and "…than last March", shown only when both months are complete *and* had the same accounts.
+- Pinned headings in the list and the statement review screen.
 
-**"Full month" rule (proposed):** a month counts as complete only when every imported account has statements covering every day of it. This matters for credit cards, whose cycles (e.g. Feb 14 – Mar 13) cross months. If a month isn't complete, the dashboard says which account is missing days, so spending is never quietly understated.
+**Complete-month rule (as approved):** judged per account, only within that account's own statement history, using statement dates (not transaction activity). A partial first or last month, or any gap, makes a month incomplete; the note names the account and the missing days.
 
-**Decisions still open (for the planning conversation):**
-1. Approve the "full month" rule and its note?
-2. Home becomes the dashboard (the "Your money" card merges into it)?
-3. Add a simple **Year view** later (Jan → latest month, with month-by-month bars), or skip? No custom date ranges either way.
-4. Keep one comparison line ("You spent $140 less than in February")?
-5. Show percentages on spending bars, or dollars only?
+**Not built, on purpose:** year view (deferred), custom ranges, budgets, forecasts.
+
+**Possible next steps for planning:** the E3 polish phase; a year view; F go-live (import ~6 months, check a second month's duplicates and card-payment matching).
 
 ## 8. Known limitations and risks (worth knowing when planning)
 
@@ -129,7 +126,7 @@ These come from `PROJECT_PRINCIPLES.md`, which is the official source of truth. 
 - **Claude Code (coding):** implementation, tests, CI, builds, and keeping `PROJECT_PRINCIPLES.md` / `docs/ARCHITECTURE.md` updated.
 - **Handing a decision back to Claude Code**, a template:
 
-  > Continue Household Money on branch `claude/hopeful-mayer-8vdcyy`. Read `PROJECT_PRINCIPLES.md` and `docs/HANDOFF.md` first. Next: Phase E2 dashboard. Decisions: (1) full-month rule: yes/no; (2) home becomes dashboard: yes/no; (3) year view: now/later/never; (4) comparison line: yes/no; (5) percentages: yes/no; plus pinned headings as described. Use synthetic data only. Show me a short plan before coding.
+  > Continue Household Money on branch `claude/hopeful-mayer-8vdcyy`. Read `PROJECT_PRINCIPLES.md` and `docs/HANDOFF.md` first. Next: <the phase or change>. Decisions: <list them>. Use synthetic data only. Show me a short plan before coding.
 
 ## 10. Plain-language glossary
 

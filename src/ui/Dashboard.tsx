@@ -9,7 +9,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { IsoMonth } from '../domain/dates';
 import { formatRounded } from '../domain/money';
 import type { Id } from '../domain/types';
-import { availableMonths, dashboardMonth, type Bar } from '../dashboard/month';
+import { availableMonths, comparisons, dashboardMonth, type Bar, type Comparison } from '../dashboard/month';
 import { isReadyToSort } from '../review/edits';
 import type { LedgerDocument } from '../storage/ledger';
 import { BackupCard } from './Backup';
@@ -20,6 +20,14 @@ import type { Filters } from './Transactions';
 
 const percent = (share: number) => (share > 0 && share < 0.005 ? '<1%' : `${Math.round(share * 100)}%`);
 const isUncategorized = (id: Id) => id.endsWith('uncategorized');
+
+/** "You spent $140 less than in February." / "…than last March." */
+function comparisonLine(c: Comparison): string {
+  const when = c.kind === 'month' ? `in ${monthName(c.against)}` : `last ${monthName(c.against)}`;
+  const dollars = formatRounded(Math.abs(c.differenceCents));
+  if (dollars === '$0') return `You spent about the same as ${when}.`;
+  return `You spent ${dollars} ${c.differenceCents > 0 ? 'more' : 'less'} than ${when}.`;
+}
 
 export function Dashboard({
   ledger,
@@ -43,6 +51,7 @@ export function Dashboard({
 }) {
   const months = useMemo(() => availableMonths(ledger), [ledger]);
   const view = useMemo(() => dashboardMonth(ledger, month), [ledger, month]);
+  const compared = useMemo(() => comparisons(ledger, month), [ledger, month]);
   const toSort = useMemo(() => ledger.transactions.filter(isReadyToSort).length, [ledger]);
   const input = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
@@ -153,6 +162,14 @@ export function Dashboard({
           </span>
         </div>
       </section>
+
+      {compared.length > 0 && (
+        <ul class="comparisons" aria-label="Compared with other months">
+          {compared.map((c) => (
+            <li key={c.kind}>{comparisonLine(c)}</li>
+          ))}
+        </ul>
+      )}
 
       <section class="dash-card" aria-labelledby="went-heading">
         <h2 id="went-heading">Where it went</h2>

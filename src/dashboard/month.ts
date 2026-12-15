@@ -4,7 +4,7 @@
  * dashboard and the transaction list can never disagree.
  */
 import { summarize, type CategoryTotal, type PeriodSummary } from '../domain/calculations';
-import { monthCoverage, type MonthCoverage } from '../domain/coverage';
+import { comparable, monthCoverage, type MonthCoverage } from '../domain/coverage';
 import { addMonths, monthOf, monthRange, type IsoMonth } from '../domain/dates';
 import type { Category, Id } from '../domain/types';
 import type { LedgerDocument } from '../storage/ledger';
@@ -31,16 +31,21 @@ export interface DashboardMonth {
 }
 
 /**
- * Months the dashboard can show, oldest first: every month a transaction
- * falls in or a statement period reaches into.
+ * Months the dashboard can show, oldest first: every month from the first
+ * one a transaction falls in or a statement reaches into, to the last. Months
+ * in between with nothing at all are included, so a missing month shows up
+ * as incomplete instead of being skipped.
  */
 export function availableMonths(ledger: Pick<LedgerDocument, 'transactions' | 'statements'>): IsoMonth[] {
-  const months = new Set(ledger.transactions.map((t) => monthOf(t.postedDate)));
+  const ends = ledger.transactions.map((t) => monthOf(t.postedDate));
   for (const s of ledger.statements) {
-    if (s.periodStart > s.periodEnd) continue;
-    for (let m = monthOf(s.periodStart); m <= monthOf(s.periodEnd); m = addMonths(m, 1)) months.add(m);
+    if (s.periodStart <= s.periodEnd) ends.push(monthOf(s.periodStart), monthOf(s.periodEnd));
   }
-  return [...months].sort();
+  if (ends.length === 0) return [];
+  ends.sort();
+  const months: IsoMonth[] = [];
+  for (let m = ends[0]!; m <= ends[ends.length - 1]!; m = addMonths(m, 1)) months.push(m);
+  return months;
 }
 
 /** The latest complete month; if none, the latest month with transactions. */
@@ -78,4 +83,33 @@ export function dashboardMonth(ledger: LedgerDocument, month: IsoMonth): Dashboa
     income: bars(income, summary.incomeCents, ledger.categories),
     movedIds: summary.excludedTransactionIds,
   };
+}
+
+export interface Comparison {
+  /** "month": against the month before; "year": against the same month a year earlier. */
+  kind: 'month' | 'year';
+  against: IsoMonth;
+  /** This month's spending minus the other month's: positive means more was spent. */
+  differenceCents: number;
+}
+
+/**
+ * Total spending against the previous month and the same month last year.
+ * Each comparison is given only when both months are complete and were
+ * covered by exactly the same accounts (`comparable`); otherwise it's left
+ * out rather than shown with a caveat.
+ */
+export function comparisons(ledger: LedgerDocument, month: IsoMonth): Comparison[] {
+  const here = monthCoverage(ledger.statements, month);
+  if (!here.complete) return [];
+  const spent = (m: IsoMonth) => summarize(ledger.transactions, ledger.categories, monthRange(m)).expenseCents;
+  const result: Comparison[] = [];
+  for (const [kind, against] of [
+    ['month', addMonths(month, -1)],
+    ['year', addMonths(month, -12)],
+  ] as const) {
+    if (!comparable(here, monthCoverage(ledger.statements, against))) continue;
+    result.push({ kind, against, differenceCents: spent(month) - spent(against) });
+  }
+  return result;
 }

@@ -2,7 +2,7 @@
 
 Companion to [`PROJECT_PRINCIPLES.md`](../PROJECT_PRINCIPLES.md). The principles say *what must be true*; this file says *how*. If they disagree, the principles win and this file gets fixed.
 
-**Status (2026-10-29):** Phases A (Mac app shell), B (encrypted storage, lock and unlock), C (encrypted backup and restore) and D (PDF statement import and review) are implemented. The dashboard is not. Anything not marked *done* is still a plan.
+**Status (2026-12-15):** Phases A (Mac app shell), B (encrypted storage, lock and unlock), C (encrypted backup and restore), D (PDF statement import and review), E1 (see and sort) and E2 (the month dashboard) are implemented. Anything not marked *done* is still a plan.
 
 ## 1. Shape of the app
 
@@ -317,11 +317,19 @@ The types live in `src/domain/types.ts` and the taxonomy in `src/domain/categori
 
 ## 9a. Seeing and sorting transactions (*done*, review phase 1)
 
-- **Home** shows a "Your money" scoreboard (transactions, statements, ready to sort) once anything is imported, with **See your transactions** and **Sort them now**. The example with made-up numbers shows only before then.
-- **Transaction list** (`src/ui/Transactions.tsx`): newest first under day headings; tidy name, account, category chip and amount (money in green with "+"); transfers and card payments are quieter and say "Moved between your accounts". One search box (name, statement text, note, or amount), filters for month, category and account, and an **Only ready to sort** toggle. *Ready to sort* means Uncategorized, or flagged for a closer look (a possible paycheck, an unmatched refund, an unpaired transfer, a date the statement didn't print).
+- **Home** is the month dashboard (§9b) once anything is imported. The example with made-up numbers shows only before then.
+- **Transaction list** (`src/ui/Transactions.tsx`): newest first under day headings, with the title row, filters and current day heading pinned while scrolling; tidy name, account, category chip and amount (money in green with "+"); transfers and card payments are quieter and say "Moved between your accounts". One search box (name, statement text, note, or amount), filters for month, category and account, and an **Only ready to sort** toggle. *Ready to sort* means Uncategorized, or flagged for a closer look (a possible paycheck, an unmatched refund, an unpaired transfer, a date the statement didn't print).
 - **Side panel:** a grid of category buttons (icon and colour each), with spending and money in apart and transfers last; an editable name, with the statement's original text always shown and never edited; a note; **Looks right** for a flagged guess that is correct. Choosing changes only that transaction. When other transactions have the same name and direction, an **unticked** checkbox names the exact count to apply it to them and to future imports too (stored as a rule; it never touches anything set by hand). While sorting, the next one waiting opens by itself; "All sorted — nice work!" when none are left.
 - **Logic** (`src/review/edits.ts`, pure): `setCategory`, `othersLike`, `looksRight`, `setName`, `setNote`, `ruleFor` (used by the import), `kindFor` (spending or income given to a transfer makes it count; a transfer category stops it counting), and `upgradeLedger`, run when a household opens: built-in categories refreshed by id, starting guesses and tidier names only where nothing was set by hand.
 - **Saving:** each change shows at once and is saved in the background (`src/ui/saveQueue.ts`), one encrypted save at a time; changes made meanwhile go in the next save. Locking (including auto-lock), backups and imports wait for the last save. A failed save is shown and retried.
+
+## 9b. The month dashboard (*done*, phase 2)
+
+- **Screen** (`src/ui/Dashboard.tsx`): a pinned month bar (previous, jump list, next, and "✓ Complete month" or "Not a complete month"); a note naming each account and its missing days when incomplete; *Came in*, *Went out*, *Left over* in whole dollars ("Spent $X more than came in" in clay when negative); comparisons; *Where it went* and *Where it came from* bars; a line for moves between accounts; a footer with ready to sort, all transactions, add statements and backups. Statement PDFs can also be dropped anywhere on it.
+- **Model** (`src/dashboard/month.ts`, pure): `availableMonths`, `defaultMonth` (latest complete month, else latest month with transactions), `dashboardMonth` (one `summarize()` over the calendar month; bars, shares, income order, moved ids) and `comparisons`.
+- **Coverage** (`src/domain/coverage.ts`, pure): per account, history = first statement start to last statement end; a month is in scope for an account when the history reaches into it; the account covers it only if the union of its statement periods includes every day. Complete = at least one account in scope and none with missing days. `comparable` also requires the same set of in-scope accounts in both months.
+- **Drilldown:** a bar opens the list with `month`, `categoryId` and a `view` (`spending`, `income` or `moved`). In a view the list keeps exactly the transaction ids `summarize()` counted for that month and category (a split counts in each of its categories), and a line above the list gives the exact total, which equals the bar before rounding. The dashboard's month is kept in the app state, so **← Home** returns to it.
+- **Review screen:** column headings pin while scrolling a statement, and the Add / Cancel bar is pinned to the bottom of the window.
 
 ## 10. Refining parsers without sharing statements (*done*, Phase D)
 
@@ -383,7 +391,7 @@ Each phase is small, tested, pushed, and reviewed by you before the next starts.
 | **C. Backup and restore** *(done)* | Make a backup (household passphrase, read-back check), two-step restore with confirmation, pre-restore copy, file panels via Rust | Backup and restore tests pass, including interruption at every step, and a restore rehearsal on your Mac |
 | **D. PDF import** *(done)* | pdf.js, parser interface, synthetic layouts, scanned-PDF detection, review screen, diagnostics | Import tests pass |
 | **E1. See and sort** *(done)* | Transaction list (search, month/category/account filters, ready to sort), side panel (category, name, note, "looks right", explicit "also for the others"), conservative starting guesses, plain-English categories, home scoreboard, background saving, failed statements can't be added | Tests pass, including WebKit 15.4 |
-| **E2. Dashboard** | Month at a glance (latest full month, easy month switching), where it went and where it came from, drilldown to the list | Totals traceable; tests pass |
+| **E2. Dashboard** *(done)* | Month at a glance (latest full month, easy month switching), where it went and where it came from, drilldown to the list | Totals traceable; tests pass |
 | **E3. Polish** | Illustrations, custom category icons, friendly details | — |
 | **F. Go-live** | Checklist in §14 | You import real statements, on your Mac only |
 

@@ -25,6 +25,8 @@ test('opens on the latest complete month, and every number opens the transaction
   await expect(month(page)).toHaveValue('2026-04');
   await expect(badge(page)).toHaveText('✓ Complete month');
   await expect(page.getByRole('button', { name: 'Next month' })).toBeDisabled();
+  // March also had the card, so April and March can't be compared.
+  await expect(page.getByRole('list', { name: 'Compared with other months' })).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Previous month' }).click();
   await expect(month(page)).toHaveValue('2026-03');
@@ -102,4 +104,15 @@ test("an account's partial first month is incomplete, and it doesn't count after
   await expect(badge(page)).toHaveText('Not a complete month');
   await expect(note(page)).toContainText('Mar 1–13');
   await expect(note(page).locator('li')).toHaveCount(1); // checking covers all of March
+});
+
+test('spending is compared with last month only when both months had the same accounts', async ({ page }) => {
+  await householdWith(page, ['checking-2026-03.pdf', 'checking-2026-04.pdf']);
+  await expect(month(page)).toHaveValue('2026-04');
+  const compared = page.getByRole('list', { name: 'Compared with other months' });
+  await expect(compared.locator('li')).toHaveCount(1); // no statements a year back
+  await expect(compared).toHaveText(/^You spent (\$[\d,]+ (more|less) than|about the same as) in March\.$/);
+  // March has nothing before it to compare with.
+  await page.getByRole('button', { name: 'Previous month' }).click();
+  await expect(compared).toHaveCount(0);
 });

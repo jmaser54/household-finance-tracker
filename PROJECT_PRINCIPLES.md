@@ -2,7 +2,7 @@
 
 **Status:** Canonical, living source of truth for product, privacy, security, and financial-correctness requirements.
 **Supersedes:** `docs/reference/household-finance-product-and-security-principles.md`, kept for history only. Do not edit it or develop against it.
-**Last reviewed:** 2026-10-31 (v2.13: review phase 1, see and sort transactions; plain-English categories)
+**Last reviewed:** 2026-12-15 (v2.14: phase 2, the month dashboard; complete months and comparisons)
 
 ## How to use this document
 
@@ -153,6 +153,7 @@ A household **spending and income tracker** for a married couple with separate a
   - minimal text.
 
   No marketing pages, product tour, or lengthy onboarding.
+- Once there are transactions, home is the **month dashboard** (§13).
 - After confirming an import, go **directly to the updated dashboard**.
 - Use progressive disclosure: a simple overview first, with deeper detail through simple drilldowns.
 - **Always make these obvious:**
@@ -303,6 +304,22 @@ These are the contract for every calculation. Each is covered by automated tests
 - Custom ranges and comparisons are available without cluttering the first screen.
 - No required budgets.
 
+**The month dashboard (phase 2).** One calendar month at a time, placed by posted date, with totals only from `summarize()` (§10):
+- Opens on the latest **complete** month; if none is complete, the latest month with transactions. Previous/next and a jump list; the month bar stays pinned.
+- *Came in*, *Went out*, *Left over* in whole dollars. When spending exceeds income: "Spent $X more than came in", in the warm clay colour, never alarm red.
+- *Where it went*: categories largest first with dollars and percent. Uncategorized is grey and dashed with "Sort these". *Where it came from*: Paychecks first, then gifts, refunds, interest, other.
+- Moves between the household's own accounts are a separate line, never in the totals.
+- Every bar and line opens the list of exactly the transactions it counts, with a total that matches it; returning home keeps the month.
+- Year view, custom ranges, budgets and forecasts are not built.
+
+**Complete months.** Coverage is decided per account, from **statement date ranges only**, never from transaction activity (a day with no transactions is covered if an imported statement includes it):
+1. An account is judged only within its own statement history, from its first statement's start to its last statement's end. Months outside it are unaffected by that account.
+2. A partial first or last calendar month of an account's history is not complete.
+3. Within the history, the account's statements together must cover every day of the month; any gap makes it incomplete.
+4. A month is complete when at least one account's history reaches into it and every such account covers all of it. An incomplete month says so and names each account and its missing days.
+
+**Comparisons** (secondary, under the scoreboard): total spending against the previous month and against the same month last year. Each is shown only when both months are complete **and** were covered by exactly the same set of accounts; otherwise it is left out. Implemented in `src/domain/coverage.ts` and `src/dashboard/month.ts`.
+
 ## 14. Engineering expectations
 
 - Work in **small phases with tests** (`docs/ARCHITECTURE.md` §12). Each phase is reviewed before the next begins.
@@ -344,6 +361,7 @@ These are the contract for every calculation. Each is covered by automated tests
 | Duplicate and overlap detection | `src/domain/dedupe.ts` | `src/domain/dedupe.test.ts` |
 | Transfer and card-payment pairing; ambiguity goes to review | `src/domain/transfers.ts` | `src/domain/transfers.test.ts` |
 | Refund linking; nothing guessed | `src/domain/refunds.ts` | `src/domain/refunds.test.ts` |
+| Complete months and valid comparisons (§13) | `src/domain/coverage.ts`, `src/dashboard/month.ts` | `src/domain/coverage.test.ts`, `src/dashboard/month.test.ts` |
 
 Tests were mutation-checked: a rule was deliberately broken and a test confirmed to fail. This was done for card-payment exclusion, multiset dedupe, and transfer ambiguity.
 
@@ -398,7 +416,13 @@ Tests were mutation-checked: a rule was deliberately broken and a test confirmed
 - Starting guesses (`src/import/merchantGuesses.test.ts`): each word list maps as intended; mixed-goods shops and look-alike words (e.g. "VET CLINIC", "CLEARWATER", "MARKETPLACE") stay Uncategorized.
 - Corrections (`src/review/edits.test.ts`, `src/import/plan.test.ts`): a category changes only that transaction unless "also" is chosen; "also" changes exactly the counted others (same name and direction, not set by hand) and is remembered for the next import; the person's own choices are never overwritten; a transfer given a spending category starts counting and back again; refunds reduce spending; renaming never edits the statement's text; older households get guesses and tidier names only where nothing was set by hand.
 - Browser (`e2e/transactions.spec.ts`, Chromium; WebKit 15.4 and 17.4 in CI): the home scoreboard, the list, search by name and amount, filters, the panel, the explicit "also" choice, renaming and notes, transfers, and the sorting flow to "All sorted". Statements that fail their checks can't be added.
+- Browser (`e2e/pinned.spec.ts`): the list's title row, filters and day heading, and the review screen's column headings and Add / Cancel bar, stay in view while scrolling.
 - Background saving (`src/ui/saveQueue.test.ts`): changes made during a save are saved together next; a failed save is reported and retried; locking and backups wait for the last save.
+
+**The month dashboard (phase 2), verified by tests on SYNTHETIC data:**
+- Coverage (`src/domain/coverage.test.ts`): full months, card cycles that together cover a month, days without transactions, accounts outside their history, partial first and last months, gaps, one account's gap among several, overlapping and duplicate periods, leap years, malformed periods; comparisons need both months complete with the same accounts.
+- Dashboard model (`src/dashboard/month.test.ts`): months offered, the default month, per-month totals with subcategories folded, income order, moves kept apart; month-over-month and year-over-year differences, left out when a month is incomplete or the accounts differ.
+- Browser (`e2e/dashboard.spec.ts`, Chromium; WebKit in CI): the default month, navigation, whole-dollar scoreboard, a category drilldown whose rows add up to its total and match the bar, the same month on return, the moved line, "Sort these" opening the next one after each choice, incomplete months naming the missing days, overspending wording, and a comparison shown only when the accounts match.
 
 **Statement import (Phase D), verified by tests on SYNTHETIC PDFs:**
 - Reading (`src/import/readStatement.test.ts`), with the real pdf.js legacy build in Node, which lacks `Promise.try` like Safari 17:
@@ -483,6 +507,11 @@ These remain after mitigation. The app's help text must describe them honestly.
 | D6 | Updates | Manual: install a newer build. Any update check needs approval (§3.1). |
 
 ## Change log
+
+- **2026-12-15, v2.14.** Phase 2, the month dashboard. Security requirements and §10 rules are unchanged; totals still come only from `summarize()`.
+  - Home is the month dashboard once there are transactions (replacing the v2.13 scoreboard card), described in §13, with drilldowns to the list.
+  - "Complete months" and the rules for comparisons defined in §13: per-account statement history, statement dates only, same accounts in both months.
+  - Pinned headings: the dashboard's month bar; the list's title row, filters and day headings; the review screen's column headings and Add / Cancel bar.
 
 - **2026-10-31, v2.13.** Review phase 1, "See and sort". Security requirements and §10 rules are unchanged.
   - A transaction list with search, month/category/account filters and a "ready to sort" toggle; a side panel to choose a category, rename, or add a note; a home scoreboard ("N transactions, N ready to sort").

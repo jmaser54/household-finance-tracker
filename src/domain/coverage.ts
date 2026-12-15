@@ -1,6 +1,6 @@
 /**
  * Which calendar months the imported statements fully cover
- * (PROJECT_PRINCIPLES.md §10, "Complete months").
+ * (PROJECT_PRINCIPLES.md §13, "Complete months").
  *
  * Coverage comes from statement date ranges, never from transaction activity:
  * a day without purchases is still covered when a statement includes it.
