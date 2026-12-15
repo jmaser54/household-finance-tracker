@@ -45,10 +45,14 @@ test('transaction list: the title row, filters and the current day heading stay 
   await expect(page.getByPlaceholder('Search names or amounts')).toBeInViewport();
   await expect(page.getByRole('heading', { name: 'Your transactions' })).toBeInViewport();
 
-  // The heading of the day being read sits right under the pinned bar.
-  const headings = page.locator('.day-heading');
-  const tops = await headings.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().top));
-  expect(tops.some((y) => Math.abs(y - (bar.y + bar.height)) < 3)).toBe(true);
+  // Scroll so a day's rows run under the pinned bar: that day's heading sits right below the bar.
+  const group = page.locator('.day-group').nth(1);
+  await group.evaluate((el, barBottom) => window.scrollBy(0, el.getBoundingClientRect().top - barBottom + 30), bar.y + bar.height);
+  const heading = (await group.locator('.day-heading').boundingBox())!;
+  expect(Math.abs(heading.y - (bar.y + bar.height))).toBeLessThan(3);
+  await expect(page.getByRole('heading', { name: 'Your transactions' })).toBeInViewport();
+
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
 
   // The side panel stays below the pinned bar.
   await page.locator('.transaction-row').last().click();

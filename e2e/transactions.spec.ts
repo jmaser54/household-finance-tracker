@@ -100,3 +100,21 @@ test('sorting: each choice opens the next one waiting, until all are sorted', as
   await page.getByRole('button', { name: '← Home' }).click();
   await expect(page.getByRole('button', { name: '0 ready to sort' })).toBeVisible();
 });
+
+test('a name and a note typed in quick succession are both kept', async ({ page }) => {
+  await householdWith(page, ['checking-2026-03.pdf']);
+  await page.getByRole('button', { name: 'All transactions' }).click();
+  await row(page, 'Example Utility').click();
+  // Both edits land before the screen redraws, as can happen when typing fast.
+  await panel(page).evaluate((aside) => {
+    const name = aside.querySelector('input:not([type=checkbox])') as HTMLInputElement;
+    const note = aside.querySelector('textarea') as HTMLTextAreaElement;
+    name.value = 'Power company';
+    name.dispatchEvent(new Event('input', { bubbles: true }));
+    note.value = 'Winter bill';
+    note.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await panel(page).getByRole('button', { name: 'Close' }).click();
+  await row(page, 'Power company').click();
+  await expect(panel(page).getByLabel('Note')).toHaveValue('Winter bill');
+});

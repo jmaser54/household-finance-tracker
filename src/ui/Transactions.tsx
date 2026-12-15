@@ -154,6 +154,16 @@ export function TransactionsScreen({
   const selected = ledger.transactions.find((t) => t.id === selectedId) ?? null;
   const set = (patch: Partial<Filters>) => setFilters((f) => ({ ...f, ...patch }));
   const total = useMemo(() => totalLine(ledger, filters, shown.length), [ledger, filters, shown.length]);
+  // Edits start from the latest ledger, including one made a moment ago that
+  // hasn't been drawn yet, so quick edits (a name, then a note) never undo each other.
+  const latest = useRef(ledger);
+  latest.current = ledger;
+  const edit = (change: (ledger: LedgerDocument) => LedgerDocument) => {
+    const next = change(latest.current);
+    latest.current = next;
+    onChange(next);
+    return next;
+  };
   const screen = useRef<HTMLElement>(null);
   const pinned = useRef<HTMLDivElement>(null);
   usePinnedHeight(screen, pinned);
@@ -172,8 +182,7 @@ export function TransactionsScreen({
   const chooseCategory = (categoryId: Id, alsoOthers: boolean) => {
     if (!selected) return;
     const position = shown.findIndex((t) => t.id === selected.id);
-    const { ledger: next } = setCategory(ledger, selected.id, categoryId, { now: new Date(), newId, alsoOthers });
-    onChange(next);
+    const next = edit((l) => setCategory(l, selected.id, categoryId, { now: new Date(), newId, alsoOthers }).ledger);
     // While sorting (or working through Uncategorized), the next one waiting opens by itself.
     if (filters.onlyToSort || filters.categoryId.endsWith('uncategorized')) {
       const remaining = filterTransactions(next, filters);
@@ -309,7 +318,7 @@ export function TransactionsScreen({
             accountName={accounts.get(selected.accountId)?.displayName ?? ''}
             onClose={() => setSelectedId(null)}
             onChooseCategory={chooseCategory}
-            onChange={onChange}
+            onEdit={edit}
           />
         )}
       </div>
@@ -324,7 +333,7 @@ function DetailPanel({
   accountName,
   onClose,
   onChooseCategory,
-  onChange,
+  onEdit,
 }: {
   ledger: LedgerDocument;
   transaction: Transaction;
@@ -332,7 +341,7 @@ function DetailPanel({
   accountName: string;
   onClose: () => void;
   onChooseCategory: (categoryId: Id, alsoOthers: boolean) => void;
-  onChange: (ledger: LedgerDocument) => void;
+  onEdit: (change: (ledger: LedgerDocument) => LedgerDocument) => void;
 }) {
   const [alsoOthers, setAlsoOthers] = useState(false);
   const [name, setNameInput] = useState(t.merchant);
@@ -404,7 +413,7 @@ function DetailPanel({
           onInput={(e) => {
             const value = e.currentTarget.value;
             setNameInput(value);
-            if (value.trim() && value.trim() !== t.merchant) onChange(setName(ledger, t.id, value));
+            if (value.trim() && value.trim() !== t.merchant) onEdit((l) => setName(l, t.id, value));
           }}
           onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
         />
@@ -418,7 +427,7 @@ function DetailPanel({
           <p>
             <strong>Is {current!.name} right?</strong> {t.classification.reasons[0] ?? ''}
           </p>
-          <button type="button" class="primary-button" onClick={() => onChange(looksRight(ledger, t.id))}>
+          <button type="button" class="primary-button" onClick={() => onEdit((l) => looksRight(l, t.id))}>
             Looks right
           </button>
         </div>
@@ -459,7 +468,7 @@ function DetailPanel({
           onInput={(e) => {
             const value = e.currentTarget.value;
             setNoteInput(value);
-            if (value.trim() !== (t.note ?? '')) onChange(setNote(ledger, t.id, value));
+            if (value.trim() !== (t.note ?? '')) onEdit((l) => setNote(l, t.id, value));
           }}
         />
       </label>
