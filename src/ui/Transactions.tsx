@@ -59,6 +59,22 @@ function CategoryChip({ category, movement }: { category: Category | undefined; 
   );
 }
 
+/**
+ * Keeps `--pinned-height` on `host` equal to the pinned bar's height, so
+ * headings and the side panel can pin just below it however the bar wraps.
+ */
+export function usePinnedHeight(host: { current: HTMLElement | null }, bar: { current: HTMLElement | null }) {
+  useEffect(() => {
+    const el = bar.current;
+    if (!el || !host.current) return;
+    const update = () => host.current?.style.setProperty('--pinned-height', `${el.offsetHeight}px`);
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [host, bar]);
+}
+
 export function TransactionsScreen({
   ledger,
   saveState,
@@ -86,6 +102,9 @@ export function TransactionsScreen({
   const pickable = ledger.categories.filter((c) => !c.hidden);
   const selected = ledger.transactions.find((t) => t.id === selectedId) ?? null;
   const set = (patch: Partial<Filters>) => setFilters((f) => ({ ...f, ...patch }));
+  const screen = useRef<HTMLElement>(null);
+  const pinned = useRef<HTMLDivElement>(null);
+  usePinnedHeight(screen, pinned);
 
   // Day headings over a list that is already newest first.
   const groups: { day: string; items: Transaction[] }[] = [];
@@ -108,7 +127,9 @@ export function TransactionsScreen({
   };
 
   return (
-    <main class="transactions-screen" data-screen="transactions">
+    <main class="transactions-screen" data-screen="transactions" ref={screen}>
+      {/* The title row and the filters stay pinned; day headings pin just below them. */}
+      <div class="pinned-top" ref={pinned}>
       <header class="screen-header">
         <button type="button" class="secondary-button" onClick={onHome}>
           ← Home
@@ -171,6 +192,7 @@ export function TransactionsScreen({
           Only ready to sort <span class="count-badge">{toSort}</span>
         </button>
       </section>
+      </div>
 
       <div class={`transactions-body${selected ? ' with-panel' : ''}`}>
         <section class="transaction-list" aria-label="Transactions">
