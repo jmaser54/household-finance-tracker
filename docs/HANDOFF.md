@@ -1,0 +1,142 @@
+# Household Money: project handoff
+
+A plain-language summary of everything built so far, the decisions behind it, and where things live. Written so a separate planning conversation (e.g. ChatGPT) can carry the product strategy, while coding continues with Claude Code in this repository.
+
+Last updated: 2026-12-15. Code as of commit `714da3e` on branch `claude/hopeful-mayer-8vdcyy`.
+
+---
+
+## 1. What it is, in one paragraph
+
+**Household Money** is a private Mac app that helps one couple see where their money comes from and goes. You drop in your bank and credit card **PDF statements**; the app reads them **on the Mac**, checks they add up, and lets you review, categorize and (next) see a simple dashboard. Nothing leaves the computer: no bank connections, no cloud, no AI services. It is built for a 2017 Intel MacBook Air on macOS Monterey and must stay simple, friendly and jargon-free, with a warm look inspired by early-1990s *Backyard Baseball*, without feeling childish.
+
+## 2. Where things stand
+
+| Phase | What it is | Status |
+|---|---|---|
+| A. Mac app shell | Sandboxed Mac app (Tauri), runs on Intel and Apple Silicon, macOS 12+ | ✅ Done, used on the household Mac |
+| B. Encrypted storage | Passphrase setup, unlock, auto-lock after 15 min, safe saving | ✅ Done |
+| C. Backup & restore | Encrypted backup file you save anywhere; two-step restore | ✅ Done |
+| D. PDF import | Reads statements locally, checks balances add up, review before adding | ✅ Done; all 4 real statements import |
+| E1. See & sort | Transaction list, search, filters, change category/name/note, "ready to sort" pile | ✅ Done, tested on the Mac |
+| **E2. Dashboard** | Month at a glance: money in, out, left over, spending by category | ⏭️ **Next** (plan drafted, not approved, no code) |
+| E3. Polish | Illustrations, custom icons, small delights | Later |
+| F. Go-live | Import ~6 months, check a second month's duplicates/transfers, backup | Later |
+
+**Parser work is intentionally finished.** The import "stopping point" (see §4) means we only touch PDF parsing again if a statement fails to reconcile.
+
+## 3. The guiding principles (the non-negotiables)
+
+These come from `PROJECT_PRINCIPLES.md`, which is the official source of truth. Any plan must respect them:
+
+1. **Only the household can see the data.** Everything stays on the Mac, encrypted with a passphrase. If something can't be built safely, don't ship it.
+2. **No network features of any kind:** no bank linking, cloud sync, analytics, telemetry, error reporting, AI APIs, OCR services, auto-updates. (The Mac's web engine technically needs network permission; the app's own layers block all outside requests anyway.)
+3. **Real financial data never goes into GitHub, test files or AI chats.** Development and tests use invented ("synthetic") statements only. Don't paste real statements or transactions into ChatGPT either.
+4. **Money is exact:** stored in whole cents, rounded only for display (dashboard shows whole dollars; lists show cents).
+5. **Simplicity first:** plain English, minimal navigation, sensible defaults, no accounting jargon, no budgets/forecasts unless explicitly decided later.
+6. **Honesty:** never claim something is verified or secure unless it was actually checked.
+
+### Money rules (how totals are calculated, already coded and tested)
+- Spending = purchases and charges. Credit card purchases count **when charged**.
+- **Credit card payments and transfers between your own accounts are not spending or income.** They're shown as "Moved between your accounts".
+- Both spouses' pay is one category, **Paychecks**. Gifts are kept separate.
+- **Refunds** reduce the original category's spending when matched to a purchase; otherwise they show under *Refunds* in money in, never as pay.
+- **Left over = money in − money out** (not the change in a bank balance). Nothing is ever counted twice.
+
+## 4. Key decisions and why
+
+- **Mac app, not a website** (Tauri): the safest way to keep data local on this specific Mac.
+- **Encryption:** the standard `age` format with a passphrase (scrypt). No home-made crypto. Lose the passphrase and the data is gone, by design.
+- **PDF reading:** pdf.js, run inside the app. The household Mac's engine is old (WebKit 15-era), so the code is compiled for it and tested against it in CI.
+- **"Verified" means reconciled.** A statement is *verified* only if opening balance + transactions = closing balance and every line was read. If balances add up but a few lines couldn't be read, it's *partially verified* ("reconciled with lines excluded"); those lines are shown, never guessed, and the statement can be added. **Statements that don't add up can't be added** (the "add anyway" override was removed).
+- **Categories:** one flat, plain-English list chosen by the household:
+  - *Spending:* Home, Bills & Utilities, Groceries, Eating Out, Transportation, Shopping, Health, Entertainment, Travel, Pets, Gifts & Giving, Fees, Cash, Other.
+  - *Money in:* Paychecks, Gifts, Refunds, Interest, Other Income.
+  - Plus *Uncategorized* (= "ready to sort") and *Moved between your accounts*.
+  - Old categories (Childcare & School, Kids & Family, Insurance, Personal Care, Taxes) are **hidden, not deleted**, and can come back.
+- **Starting guesses are conservative.** The app only auto-categorizes when a word clearly says what it is ("PHARMACY", "GROCERY", "NETFLIX"). Mixed stores (Walmart, Target) stay Uncategorized rather than being confidently wrong.
+- **Corrections only change one transaction** unless you tick "Also use my choice for the N other … transactions, and future ones" (unticked by default). Your own choices are never overwritten.
+- **Typography:** the Mac's own rounded system font (no extra font files). **Colors:** sky, sun, grass, clay, ink; chunky outlines and offset shadows.
+
+## 5. What the app does today (user's view)
+
+1. **Unlock** with the household passphrase (auto-locks after 15 minutes idle).
+2. **Home:** a "Your money" scoreboard (how many transactions, how many ready to sort), "Add more statements", and "Backups".
+3. **Add statements:** pick PDFs → the app reads them → a review screen shows every transaction per account, whether it reconciled, duplicates already added, and lines it left out → **Add**.
+4. **Your transactions:** newest first, by day; search by name or amount; filter by month, category, account; "Only ready to sort".
+5. **Click a transaction:** pick a category from big colored buttons, rename it (the original statement text is always kept), add a note, or "Looks right" for a flagged guess. While sorting, the next one opens automatically.
+6. **Backups:** make an encrypted backup file; restore it later with the passphrase.
+
+## 6. Where everything is stored
+
+### The code (GitHub)
+- **Repository:** `github.com/jmaser54/household-finance-tracker`.
+- **Working branch:** `claude/hopeful-mayer-8vdcyy` (all work so far; not merged into `main`).
+- **Key documents in the repo:**
+  - `PROJECT_PRINCIPLES.md`: **the source of truth** (requirements, money rules, decisions, change log). Currently v2.13.
+  - `docs/ARCHITECTURE.md`: how it's built, the phase plan (§12), and the go-live checklist (§14).
+  - `docs/HANDOFF.md`: this file.
+  - `CLAUDE.md`: rules Claude Code follows in this repo.
+  - `docs/reference/`: the original brief, kept for history only.
+- **Main code areas** (for reference, not needed for planning):
+  - `src/ui/`: the screens (home, import review, transactions, backups, unlock).
+  - `src/import/`: PDF reading and statement parsing.
+  - `src/review/`: categorizing and editing transactions.
+  - `src/domain/`: money rules, categories, calculations (totals), duplicate and transfer matching.
+  - `src/storage/` and `src-tauri/`: encrypted storage, backups, the Mac app itself.
+  - `tests/fixtures/synthetic/`: the **invented** test statements (never real ones).
+
+### Builds (downloading the app)
+- Every push runs **GitHub Actions** (CI): tests, compatibility checks against old WebKit 15.4 (≈ the household Mac's engine) and 17.4, and a Mac build.
+- The finished Mac app is a downloadable **artifact** on the run's page (Actions tab → latest run → "Household-Money-macOS"), kept **7 days**, with a SHA-256 checksum to verify it. Install: unzip, move to Applications, first launch via System Settings → Privacy & Security → Open Anyway.
+
+### The household's real data (only on the Mac)
+- Encrypted file: `~/Library/Containers/io.github.jmaser54.householdmoney/Data/Library/Application Support/io.github.jmaser54.householdmoney/ledger.age` (plus `ledger.previous.age`, the prior save).
+- Backups: wherever you chose to save the `.hmbackup` files.
+- The PDFs themselves are never stored by the app.
+
+## 7. Next step: Phase E2 dashboard (drafted, awaiting decisions)
+
+**Proposed experience:** Home becomes the dashboard once there's data.
+- A month switcher (`◀ March 2026 ▶`) pinned at the top; starts on the **latest full month**.
+- Three big numbers: **Came in · Went out · Left over** (if negative: "Spent $340 more than came in").
+- **Where it went:** a bar per spending category (icon, color, $ and %); click a bar → the transaction list for that month and category.
+- **Where it came from:** Paychecks first, then gifts, refunds, interest, other.
+- Small footer: "Moved between your accounts: $X (not counted)", "N ready to sort", Add statements, Backups.
+- Also requested: **headings stay pinned while scrolling** (transaction list title + filters + day headings; dashboard month switcher; import review column headings and the Add/Cancel bar).
+
+**"Full month" rule (proposed):** a month counts as complete only when every imported account has statements covering every day of it. This matters for credit cards, whose cycles (e.g. Feb 14 – Mar 13) cross months. If a month isn't complete, the dashboard says which account is missing days, so spending is never quietly understated.
+
+**Decisions still open (for the planning conversation):**
+1. Approve the "full month" rule and its note?
+2. Home becomes the dashboard (the "Your money" card merges into it)?
+3. Add a simple **Year view** later (Jan → latest month, with month-by-month bars), or skip? No custom date ranges either way.
+4. Keep one comparison line ("You spent $140 less than in February")?
+5. Show percentages on spending bars, or dollars only?
+
+## 8. Known limitations and risks (worth knowing when planning)
+
+- **Monterey's built-in web engine no longer gets Apple security updates.** The app limits exposure (no outside content, strict security policy, sandbox), but a newer macOS would remove this risk.
+- **Not proven yet with a second month of real statements.** That's the first real test of duplicate detection and matching card payments to checking.
+- **No way yet to see/undo an "also apply to others" choice as a list**; it's corrected the same way it was made.
+- **Not built (on purpose):** splitting a transaction, merging names, budgets, forecasts, export, multiple users, Windows.
+- **No paid code signing**, so macOS warns on first launch of each new build.
+- **The passphrase can't be recovered.** Keep backups and the passphrase safe.
+
+## 9. How to work across the two AIs
+
+- **ChatGPT (strategy):** product decisions, priorities, wording, design direction, deciding the answers in §7. Share this file and `PROJECT_PRINCIPLES.md`. Never share real statements, transactions or account details.
+- **Claude Code (coding):** implementation, tests, CI, builds, and keeping `PROJECT_PRINCIPLES.md` / `docs/ARCHITECTURE.md` updated.
+- **Handing a decision back to Claude Code**, a template:
+
+  > Continue Household Money on branch `claude/hopeful-mayer-8vdcyy`. Read `PROJECT_PRINCIPLES.md` and `docs/HANDOFF.md` first. Next: Phase E2 dashboard. Decisions: (1) full-month rule: yes/no; (2) home becomes dashboard: yes/no; (3) year view: now/later/never; (4) comparison line: yes/no; (5) percentages: yes/no; plus pinned headings as described. Use synthetic data only. Show me a short plan before coding.
+
+## 10. Plain-language glossary
+
+- **Statement period:** the dates a statement covers.
+- **Reconciled / verified:** opening balance + transactions = closing balance, and every line was read.
+- **Partially verified:** balances add up, but a few lines couldn't be read; they're listed, not guessed.
+- **Ready to sort:** Uncategorized, or flagged for a quick check.
+- **Moved between your accounts:** transfers and card payments, never counted as spending or income.
+- **Synthetic data:** invented statements used for building and testing.
+- **CI / artifact:** GitHub's automatic test-and-build run / the downloadable Mac app it produces.
