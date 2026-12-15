@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, daysBetween, inRange, isIsoDate, overlap } from './dates';
+import { addDays, addMonths, daysBetween, inRange, isIsoDate, monthOf, monthRange, overlap } from './dates';
 
 describe('dates', () => {
   it('validates real calendar dates only', () => {
@@ -33,5 +33,21 @@ describe('dates', () => {
       end: '2026-01-31',
     });
     expect(overlap({ start: '2026-01-01', end: '2026-01-30' }, { start: '2026-01-31', end: '2026-02-28' })).toBeNull();
+  });
+});
+
+describe('months', () => {
+  it('gives the days of a month', () => {
+    expect(monthRange('2026-02')).toEqual({ start: '2026-02-01', end: '2026-02-28' });
+    expect(monthRange('2028-02')).toEqual({ start: '2028-02-01', end: '2028-02-29' });
+    expect(monthRange('2026-12')).toEqual({ start: '2026-12-01', end: '2026-12-31' });
+    expect(() => monthRange('2026-13')).toThrow(RangeError);
+  });
+
+  it('steps across years', () => {
+    expect(addMonths('2026-01', -1)).toBe('2025-12');
+    expect(addMonths('2026-12', 1)).toBe('2027-01');
+    expect(addMonths('2026-03', -12)).toBe('2025-03');
+    expect(monthOf('2026-03-15')).toBe('2026-03');
   });
 });

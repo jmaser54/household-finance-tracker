@@ -43,3 +43,31 @@ export function overlap(a: DateRange, b: DateRange): DateRange | null {
   const end = a.end < b.end ? a.end : b.end;
   return start <= end ? { start, end } : null;
 }
+
+/** A calendar month, "YYYY-MM". */
+export type IsoMonth = string;
+
+const ISO_MONTH = /^(\d{4})-(\d{2})$/;
+
+/** The month a date falls in. */
+export function monthOf(date: IsoDate): IsoMonth {
+  return date.slice(0, 7);
+}
+
+/** Every day of a calendar month, as an inclusive range. */
+export function monthRange(month: IsoMonth): DateRange {
+  const match = ISO_MONTH.exec(month);
+  const m = match ? Number(match[2]) : 0;
+  if (!match || m < 1 || m > 12) throw new RangeError('Invalid month');
+  const start = `${month}-01`;
+  return { start, end: addDays(`${addMonths(month, 1)}-01`, -1) };
+}
+
+/** The month `count` months after `month` (before, when negative). */
+export function addMonths(month: IsoMonth, count: number): IsoMonth {
+  const match = ISO_MONTH.exec(month);
+  if (!match) throw new RangeError('Invalid month');
+  const index = Number(match[1]) * 12 + Number(match[2]) - 1 + count;
+  const year = Math.floor(index / 12);
+  return `${String(year).padStart(4, '0')}-${String((index % 12) + 1).padStart(2, '0')}`;
+}

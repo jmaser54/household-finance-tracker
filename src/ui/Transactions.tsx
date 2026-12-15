@@ -5,19 +5,32 @@
  * note. Every change is applied at once and saved in the background.
  */
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { summarize } from '../domain/calculations';
+import { monthRange } from '../domain/dates';
 import { formatExact } from '../domain/money';
 import type { Category, Id, Transaction } from '../domain/types';
 import { newId } from '../import/ids';
 import { isReadyToSort, looksRight, othersLike, setCategory, setName, setNote } from '../review/edits';
 import type { LedgerDocument } from '../storage/ledger';
 import { lookFor, shownCategory } from './categoryLook';
+import { monthLabel } from './labels';
 import type { SaveState } from './saveQueue';
 
-const MONTH_FORMAT = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 const DAY_FORMAT = new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
-const monthLabel = (month: string) => MONTH_FORMAT.format(new Date(`${month}-01T12:00:00Z`));
 const dayLabel = (iso: string) => DAY_FORMAT.format(new Date(`${iso}T12:00:00Z`));
 const signedAmount = (cents: number) => `${cents > 0 ? '+' : ''}${formatExact(cents)}`;
+const VIEW_LABEL: Record<Exclude<ListView, ''>, string> = {
+  spending: 'Spending only',
+  income: 'Money in only',
+  moved: 'Moved between your accounts',
+};
+
+/**
+ * `view` narrows the list to what the dashboard counted: the spending or
+ * money coming in behind its totals (by category when one is chosen), or the
+ * moves between the household's own accounts that the totals leave out.
+ */
+export type ListView = '' | 'spending' | 'income' | 'moved';
 
 export interface Filters {
   search: string;
@@ -25,8 +38,27 @@ export interface Filters {
   categoryId: string;
   accountId: string;
   onlyToSort: boolean;
+  view: ListView;
 }
-export const NO_FILTERS: Filters = { search: '', month: '', categoryId: '', accountId: '', onlyToSort: false };
+export const NO_FILTERS: Filters = { search: '', month: '', categoryId: '', accountId: '', onlyToSort: false, view: '' };
+
+const ALL_TIME = { start: '0000-01-01', end: '9999-12-31' };
+
+/**
+ * The transactions behind a dashboard number, and its total in cents, from
+ * the same `summarize()` the dashboard uses, so the list always matches it.
+ */
+export function viewTotal(ledger: LedgerDocument, filters: Pick<Filters, 'month' | 'categoryId' | 'view'>): { ids: Set<Id>; totalCents: number } {
+  const summary = summarize(ledger.transactions, ledger.categories, filters.month ? monthRange(filters.month) : ALL_TIME);
+  if (filters.view === 'moved') return { ids: new Set(summary.excludedTransactionIds), totalCents: 0 };
+  const buckets = (filters.view === 'income' ? summary.incomeByCategory : summary.expenseByCategory).filter(
+    (b) => !filters.categoryId || b.categoryId === filters.categoryId,
+  );
+  return {
+    ids: new Set(buckets.flatMap((b) => b.transactionIds)),
+    totalCents: buckets.reduce((sum, b) => sum + b.totalCents, 0),
+  };
+}
 
 /** Whether a transaction matches the search box: its name, the statement's text, its note, or its amount. */
 export function matchesSearch(t: Transaction, query: string): boolean {
@@ -39,15 +71,34 @@ export function matchesSearch(t: Transaction, query: string): boolean {
 }
 
 export function filterTransactions(ledger: LedgerDocument, filters: Filters): Transaction[] {
+  // In a view, the category is the one summarize() counted it under (a split counts in each of its categories).
+  const inView = filters.view ? viewTotal(ledger, filters).ids : null;
   return ledger.transactions
     .filter((t) => {
       if (filters.month && !t.postedDate.startsWith(filters.month)) return false;
       if (filters.accountId && t.accountId !== filters.accountId) return false;
-      if (filters.categoryId && shownCategory(ledger.categories, t.classification.categoryId)?.id !== filters.categoryId) return false;
+      if (inView && !inView.has(t.id)) return false;
+      if (!inView && filters.categoryId && shownCategory(ledger.categories, t.classification.categoryId)?.id !== filters.categoryId) return false;
       if (filters.onlyToSort && !isReadyToSort(t)) return false;
       return matchesSearch(t, filters.search);
     })
     .sort((a, b) => b.postedDate.localeCompare(a.postedDate) || a.id.localeCompare(b.id));
+}
+
+/** The line above a dashboard drilldown, matching the number it came from. Omitted once the list is narrowed further. */
+function totalLine(ledger: LedgerDocument, filters: Filters, count: number): string | null {
+  if (!filters.view || filters.search.trim() || filters.accountId || filters.onlyToSort) return null;
+  const when = filters.month ? monthLabel(filters.month) : 'all months';
+  if (filters.view === 'moved') {
+    return `${count} ${count === 1 ? 'move' : 'moves'} between your accounts in ${when}. These aren't counted as spending or money coming in.`;
+  }
+  const { totalCents } = viewTotal(ledger, filters);
+  const name = filters.categoryId
+    ? (ledger.categories.find((c) => c.id === filters.categoryId)?.name ?? 'Uncategorized')
+    : filters.view === 'spending'
+      ? 'All spending'
+      : 'All money in';
+  return `${name}, ${when}: ${formatExact(totalCents)} ${filters.view === 'spending' ? 'spent' : 'came in'}`;
 }
 
 function CategoryChip({ category, movement }: { category: Category | undefined; movement: boolean }) {
@@ -102,9 +153,12 @@ export function TransactionsScreen({
   const pickable = ledger.categories.filter((c) => !c.hidden);
   const selected = ledger.transactions.find((t) => t.id === selectedId) ?? null;
   const set = (patch: Partial<Filters>) => setFilters((f) => ({ ...f, ...patch }));
+  const total = useMemo(() => totalLine(ledger, filters, shown.length), [ledger, filters, shown.length]);
   const screen = useRef<HTMLElement>(null);
   const pinned = useRef<HTMLDivElement>(null);
   usePinnedHeight(screen, pinned);
+  // Open at the top, not wherever the previous screen was scrolled to.
+  useEffect(() => window.scrollTo(0, 0), []);
 
   // Day headings over a list that is already newest first.
   const groups: { day: string; items: Transaction[] }[] = [];
@@ -120,7 +174,8 @@ export function TransactionsScreen({
     const position = shown.findIndex((t) => t.id === selected.id);
     const { ledger: next } = setCategory(ledger, selected.id, categoryId, { now: new Date(), newId, alsoOthers });
     onChange(next);
-    if (filters.onlyToSort) {
+    // While sorting (or working through Uncategorized), the next one waiting opens by itself.
+    if (filters.onlyToSort || filters.categoryId.endsWith('uncategorized')) {
       const remaining = filterTransactions(next, filters);
       setSelectedId(remaining[Math.min(position, remaining.length - 1)]?.id ?? null);
     }
@@ -191,11 +246,22 @@ export function TransactionsScreen({
         >
           Only ready to sort <span class="count-badge">{toSort}</span>
         </button>
+        {filters.view && (
+          <button
+            type="button"
+            class="toggle-chip toggle-chip-on"
+            aria-label={`${VIEW_LABEL[filters.view]}: show everything instead`}
+            onClick={() => set({ view: '' })}
+          >
+            {VIEW_LABEL[filters.view]} <span aria-hidden="true">×</span>
+          </button>
+        )}
       </section>
       </div>
 
       <div class={`transactions-body${selected ? ' with-panel' : ''}`}>
         <section class="transaction-list" aria-label="Transactions">
+          {total && <p class="view-total" data-testid="view-total">{total}</p>}
           {shown.length === 0 &&
             (filters.onlyToSort && toSort === 0 ? (
               <p class="empty-state">

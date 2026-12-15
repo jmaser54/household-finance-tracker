@@ -1,0 +1,266 @@
+/**
+ * Home, once there are transactions: one calendar month at a glance. What
+ * came in, what went out and what was left over; where it went and where it
+ * came from; and whether the month is complete. Every number opens the list
+ * of transactions behind it.
+ */
+import type { ComponentChildren } from 'preact';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import type { IsoMonth } from '../domain/dates';
+import { formatRounded } from '../domain/money';
+import type { Id } from '../domain/types';
+import { availableMonths, dashboardMonth, type Bar } from '../dashboard/month';
+import { isReadyToSort } from '../review/edits';
+import type { LedgerDocument } from '../storage/ledger';
+import { BackupCard } from './Backup';
+import { lookFor } from './categoryLook';
+import { Header } from './Header';
+import { monthLabel, monthName, rangeLabel } from './labels';
+import type { Filters } from './Transactions';
+
+const percent = (share: number) => (share > 0 && share < 0.005 ? '<1%' : `${Math.round(share * 100)}%`);
+const isUncategorized = (id: Id) => id.endsWith('uncategorized');
+
+export function Dashboard({
+  ledger,
+  month,
+  onMonth,
+  onList,
+  onStatements,
+  onLock,
+  notices,
+  backups,
+}: {
+  ledger: LedgerDocument;
+  month: IsoMonth;
+  onMonth: (month: IsoMonth) => void;
+  /** Opens the transaction list with these filters; the rest are cleared. */
+  onList: (filters: Partial<Filters>) => void;
+  onStatements: (files: File[]) => void;
+  onLock: () => void;
+  notices?: ComponentChildren;
+  backups: Parameters<typeof BackupCard>[0];
+}) {
+  const months = useMemo(() => availableMonths(ledger), [ledger]);
+  const view = useMemo(() => dashboardMonth(ledger, month), [ledger, month]);
+  const toSort = useMemo(() => ledger.transactions.filter(isReadyToSort).length, [ledger]);
+  const input = useRef<HTMLInputElement>(null);
+  const [dragging, setDragging] = useState(false);
+  const [showBackups, setShowBackups] = useState(false);
+  useEffect(() => window.scrollTo(0, 0), []);
+
+  const { summary, coverage } = view;
+  const position = months.indexOf(month);
+  const name = monthName(month);
+  const accountName = (id: Id) => ledger.accounts.find((a) => a.id === id)?.displayName ?? 'An account';
+  const net = summary.netCashFlowCents;
+
+  return (
+    <main
+      class={`dashboard${dragging ? ' dashboard-dragging' : ''}`}
+      data-screen="dashboard"
+      onDragOver={(e) => {
+        e.preventDefault();
+        setDragging(true);
+      }}
+      onDragLeave={(e) => {
+        if (e.target === e.currentTarget) setDragging(false);
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        setDragging(false);
+        const files = [...(e.dataTransfer?.files ?? [])];
+        if (files.length) onStatements(files);
+      }}
+    >
+      <Header>
+        {notices}
+        <button type="button" class="lock-button" onClick={onLock}>
+          <span aria-hidden="true">🔒</span> Lock
+        </button>
+      </Header>
+
+      <nav class="month-bar" aria-label="Choose a month">
+        <button
+          type="button"
+          class="month-step"
+          aria-label="Previous month"
+          disabled={position <= 0}
+          onClick={() => onMonth(months[position - 1]!)}
+        >
+          ‹
+        </button>
+        <label class="month-pick">
+          <span class="visually-hidden">Month</span>
+          <select aria-label="Month" value={month} onChange={(e) => onMonth(e.currentTarget.value)}>
+            {[...months].reverse().map((m) => (
+              <option key={m} value={m}>
+                {monthLabel(m)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button
+          type="button"
+          class="month-step"
+          aria-label="Next month"
+          disabled={position === -1 || position >= months.length - 1}
+          onClick={() => onMonth(months[position + 1]!)}
+        >
+          ›
+        </button>
+        <span class={`coverage-badge${coverage.complete ? ' coverage-complete' : ''}`} data-testid="coverage-badge">
+          {coverage.complete ? '✓ Complete month' : 'Not a complete month'}
+        </span>
+      </nav>
+
+      {!coverage.complete && (
+        <section class="coverage-note" aria-label="Why this month isn't complete">
+          {coverage.accountIds.length === 0 ? (
+            <p>No statement covers {name} yet, so these totals only include what's been added.</p>
+          ) : (
+            <>
+              <p>Some days of {name} aren't covered by a statement yet, so these totals may be missing transactions.</p>
+              <ul>
+                {coverage.gaps.map((gap) => (
+                  <li key={gap.accountId}>
+                    {accountName(gap.accountId)}: {gap.missing.map(rangeLabel).join(', ')}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </section>
+      )}
+
+      <section class="month-score" aria-label={`${monthLabel(month)} at a glance`}>
+        <div class="score-tile score-in">
+          <span class="score-tile-label">Came in</span>
+          <span class="score-tile-value" data-testid="came-in">
+            {formatRounded(summary.incomeCents)}
+          </span>
+        </div>
+        <div class="score-tile score-out">
+          <span class="score-tile-label">Went out</span>
+          <span class="score-tile-value" data-testid="went-out">
+            {formatRounded(summary.expenseCents)}
+          </span>
+        </div>
+        <div class={`score-tile ${net < 0 ? 'score-short' : 'score-left'}`}>
+          <span class="score-tile-label">Left over</span>
+          <span class="score-tile-value" data-testid="left-over">
+            {net < 0 ? `Spent ${formatRounded(-net)} more than came in` : formatRounded(net)}
+          </span>
+        </div>
+      </section>
+
+      <section class="dash-card" aria-labelledby="went-heading">
+        <h2 id="went-heading">Where it went</h2>
+        {view.spending.length === 0 ? (
+          <p class="hint">No spending in {name}.</p>
+        ) : (
+          <BarList
+            bars={view.spending}
+            onOpen={(categoryId) => onList({ month, view: 'spending', categoryId })}
+            what="spent"
+          />
+        )}
+      </section>
+
+      <section class="dash-card" aria-labelledby="came-heading">
+        <h2 id="came-heading">Where it came from</h2>
+        {view.income.length === 0 ? (
+          <p class="hint">No money came in during {name}.</p>
+        ) : (
+          <BarList bars={view.income} onOpen={(categoryId) => onList({ month, view: 'income', categoryId })} what="came in" />
+        )}
+      </section>
+
+      {view.movedIds.length > 0 && (
+        <button type="button" class="moved-line" onClick={() => onList({ month, view: 'moved' })}>
+          <span aria-hidden="true">🔁</span>
+          <span>
+            {view.movedIds.length} {view.movedIds.length === 1 ? 'move' : 'moves'} between your accounts
+            <span class="moved-hint"> — not counted as money in or out</span>
+          </span>
+          <span aria-hidden="true">›</span>
+        </button>
+      )}
+
+      <footer class="dash-footer">
+        <button type="button" class={toSort ? 'primary-button' : 'secondary-button'} onClick={() => onList({ onlyToSort: true })}>
+          {toSort} ready to sort
+        </button>
+        <button type="button" class="secondary-button" onClick={() => onList({})}>
+          All transactions
+        </button>
+        <button type="button" class="secondary-button" onClick={() => input.current?.click()}>
+          Add statements…
+        </button>
+        <input
+          ref={input}
+          type="file"
+          accept="application/pdf,.pdf"
+          multiple
+          hidden
+          data-testid="statement-input"
+          onChange={(e) => {
+            const files = [...(e.currentTarget.files ?? [])];
+            e.currentTarget.value = '';
+            if (files.length) onStatements(files);
+          }}
+        />
+        <button
+          type="button"
+          class="secondary-button"
+          aria-expanded={showBackups}
+          onClick={() => setShowBackups((shown) => !shown)}
+        >
+          Backups
+        </button>
+      </footer>
+      {showBackups && <BackupCard {...backups} />}
+    </main>
+  );
+}
+
+function BarList({ bars, onOpen, what }: { bars: Bar[]; onOpen: (categoryId: Id) => void; what: string }) {
+  const largest = Math.max(...bars.map((b) => b.totalCents), 1);
+  // When one row has "Sort these", every row keeps room for it, so the bars line up.
+  const sortable = bars.some((b) => isUncategorized(b.categoryId));
+  return (
+    <ul class="dash-bars">
+      {bars.map((bar) => {
+        const look = lookFor(bar.categoryId);
+        const loose = isUncategorized(bar.categoryId);
+        const width = `${(Math.max(0, bar.totalCents) / largest) * 100}%`;
+        return (
+          <li key={bar.categoryId} class={`dash-bar${loose ? ' dash-bar-loose' : ''}`} style={{ '--hue': String(look.hue) }}>
+            <button
+              type="button"
+              class="dash-bar-button"
+              aria-label={`${bar.name}: ${formatRounded(bar.totalCents)} ${what}, ${percent(bar.share)}. Show these transactions`}
+              onClick={() => onOpen(bar.categoryId)}
+            >
+              <span class="dash-bar-name">
+                <span aria-hidden="true">{look.icon}</span> {bar.name}
+              </span>
+              <span class="dash-bar-track" aria-hidden="true">
+                <span class="dash-bar-fill" style={{ width }} />
+              </span>
+              <span class="dash-bar-value">{formatRounded(bar.totalCents)}</span>
+              <span class="dash-bar-share">{percent(bar.share)}</span>
+            </button>
+            {loose ? (
+              <button type="button" class="link-button sort-these" onClick={() => onOpen(bar.categoryId)}>
+                Sort these
+              </button>
+            ) : (
+              sortable && <span class="sort-these" aria-hidden="true" />
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}

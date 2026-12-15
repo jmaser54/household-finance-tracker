@@ -83,8 +83,8 @@ const statements = [
   let reviewOk = false;
   try {
     await page.click('.import-footer button.primary-button');
-    await page.waitForSelector('text=Your money');
-    await page.click('text=See your transactions');
+    await page.waitForSelector('[data-screen=dashboard]');
+    await page.click('text=All transactions');
     await page.waitForSelector('.transaction-row');
     await page.fill('input[type=search]', 'Sample Coffee');
     await page.click('.transaction-row >> nth=0');

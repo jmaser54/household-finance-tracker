@@ -12,18 +12,17 @@ async function householdWith(page: Page, files: string[]) {
   await page.getByTestId('statement-input').setInputFiles(files.map((f) => `tests/fixtures/synthetic/${f}`));
   await expect(page.getByText('Reading…')).toHaveCount(0, { timeout: 20_000 });
   await page.getByRole('button', { name: /^Add \d+ transactions$/ }).click();
-  await expect(page.getByRole('heading', { name: 'Your money' })).toBeVisible();
+  await expect(page.locator('[data-screen=dashboard]')).toBeVisible();
 }
 
 const row = (page: Page, name: string) => page.locator('.transaction-row', { hasText: name });
 const panel = (page: Page) => page.getByRole('complementary', { name: 'Transaction details' });
 
-test('home shows the scoreboard, and the list shows, finds and filters every transaction', async ({ page }) => {
+test('the list shows, finds and filters every transaction', async ({ page }) => {
   await householdWith(page, ['checking-2026-03.pdf', 'card-2026-03.pdf']);
   // The example with made-up numbers is gone once there is real data.
   await expect(page.getByText('Example with made-up numbers')).toHaveCount(0);
-  await expect(page.locator('.money-card')).toContainText('19transactions from 2 statements');
-  await page.getByRole('button', { name: 'See your transactions' }).click();
+  await page.getByRole('button', { name: 'All transactions' }).click();
 
   await expect(page.locator('.transaction-row')).toHaveCount(19);
   await expect(page.getByRole('heading', { name: 'Tuesday, March 31, 2026' })).toBeVisible();
@@ -48,7 +47,7 @@ test('home shows the scoreboard, and the list shows, finds and filters every tra
 
 test('a category changes only the one transaction unless "also use my choice" is ticked', async ({ page }) => {
   await householdWith(page, ['checking-2026-03.pdf', 'card-2026-03.pdf']);
-  await page.getByRole('button', { name: 'See your transactions' }).click();
+  await page.getByRole('button', { name: 'All transactions' }).click();
   const coffee = row(page, 'Sample Coffee Co');
   await expect(coffee).toHaveCount(3);
 
@@ -67,7 +66,7 @@ test('a category changes only the one transaction unless "also use my choice" is
 
 test('renaming keeps the statement\'s own text, notes stick, and transfers can be made to count', async ({ page }) => {
   await householdWith(page, ['checking-2026-03.pdf']);
-  await page.getByRole('button', { name: 'See your transactions' }).click();
+  await page.getByRole('button', { name: 'All transactions' }).click();
 
   await row(page, 'Example Utility').click();
   await expect(panel(page)).toContainText('From your statement: EXAMPLE UTILITY CO AUTOPAY REF 000123 ACCOUNT SERVICES');
@@ -88,8 +87,7 @@ test('renaming keeps the statement\'s own text, notes stick, and transfers can b
 
 test('sorting: each choice opens the next one waiting, until all are sorted', async ({ page }) => {
   await householdWith(page, ['card-2025-12.pdf']);
-  await expect(page.locator('.money-card')).toContainText('2ready to sort');
-  await page.getByRole('button', { name: 'Sort them now' }).click();
+  await page.getByRole('button', { name: '2 ready to sort' }).click();
   await expect(page.getByRole('button', { name: /Only ready to sort/ })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('.transaction-row')).toHaveCount(2);
 
@@ -100,5 +98,5 @@ test('sorting: each choice opens the next one waiting, until all are sorted', as
   await expect(page.getByText('All sorted — nice work!')).toBeVisible();
 
   await page.getByRole('button', { name: '← Home' }).click();
-  await expect(page.locator('.money-card')).toContainText('0ready to sort');
+  await expect(page.getByRole('button', { name: '0 ready to sort' })).toBeVisible();
 });

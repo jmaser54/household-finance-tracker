@@ -137,8 +137,8 @@ mod smoke {
       const fields = [...document.querySelectorAll('input[type=password]')];
       for (const field of fields) await type(field, PASS);
       document.querySelector('button[type=submit]')?.click();
-      // Home shows the example preview before anything is imported, and the "Your money" card after.
-      const home = () => document.querySelector('.preview, .money-card');
+      // Home shows the example preview before anything is imported, and the month dashboard after.
+      const home = () => document.querySelector('.preview, [data-screen=dashboard]');
       for (let i = 0; i < 75 && !home() && !document.querySelector('[role=alert]'); i++) await new Promise((r) => setTimeout(r, 200));
       await report('ui-' + (home() ? 'opened' : document.querySelector('[role=alert]') ? 'alert' : 'stuck'));
       await report('secure-context-' + window.isSecureContext + '-subtle-' + (typeof crypto.subtle));

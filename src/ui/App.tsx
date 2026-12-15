@@ -5,7 +5,10 @@ import { defaultBackend, type VaultBackend } from '../storage/vault';
 import { RestoreScreen } from './Backup';
 import { ImportScreen } from './Import';
 import type { ImportResult } from '../import/plan';
-import { isReadyToSort, upgradeLedger } from '../review/edits';
+import { upgradeLedger } from '../review/edits';
+import { availableMonths, defaultMonth } from '../dashboard/month';
+import type { IsoMonth } from '../domain/dates';
+import { Dashboard } from './Dashboard';
 import { Landing } from './Landing';
 import { messageFor } from './messages';
 import { createSaveQueue, type SaveState } from './saveQueue';
@@ -19,6 +22,8 @@ type Ready = {
   recoveredFromPrevious: boolean;
   restored?: { passphraseChanged: boolean };
   imported?: { added: number; statements: number; needsReview: number };
+  /** The month the dashboard shows, once one has been chosen; kept while the list is open. */
+  month?: IsoMonth;
   /** Set while the transaction list is open. */
   transactions?: { filters: Filters };
 };
@@ -203,53 +208,58 @@ export function App({ backend: provided }: { backend?: VaultBackend }) {
           />
         );
       }
+      const backups = {
+        lastBackupAt: screen.ledger.settings.lastBackupAt,
+        onBackup: () => backup(screen),
+        onRestore: () => setScreen({ name: 'restore', from: screen }),
+      };
+      const onStatements = (files: File[]) => setScreen({ name: 'import', from: screen, files });
+      const notices = (
+        <>
+          {!backend.persistent && (
+            <p class="notice" role="status">
+              Browser preview: nothing is saved. Saving works only in the Mac app.
+            </p>
+          )}
+          {screen.recoveredFromPrevious && (
+            <p class="notice notice-warning" role="alert">
+              The latest save couldn't be read, so the previous saved version was opened.
+            </p>
+          )}
+          {screen.imported && (
+            <p class="notice notice-success" role="status">
+              Added {screen.imported.added} {screen.imported.added === 1 ? 'transaction' : 'transactions'} from{' '}
+              {screen.imported.statements} {screen.imported.statements === 1 ? 'statement' : 'statements'}.
+              {screen.imported.needsReview > 0 &&
+                ` ${screen.imported.needsReview} need a closer look later (for example, choosing a category).`}
+            </p>
+          )}
+          {screen.restored && (
+            <p class="notice notice-success" role="status">
+              Restored from your backup.
+              {screen.restored.passphraseChanged && ' From now on, unlock with the passphrase you used for the restore.'}
+            </p>
+          )}
+        </>
+      );
+      const month =
+        screen.month && availableMonths(screen.ledger).includes(screen.month) ? screen.month : defaultMonth(screen.ledger);
+      if (screen.ledger.transactions.length === 0 || !month) {
+        return <Landing onLock={lock} onStatements={onStatements} backups={backups} notices={notices} />;
+      }
       return (
-        <Landing
-          money={{
-            transactions: screen.ledger.transactions.length,
-            statements: screen.ledger.statements.length,
-            toSort: screen.ledger.transactions.filter(isReadyToSort).length,
-          }}
-          onTransactions={(onlyToSort) => {
+        <Dashboard
+          ledger={screen.ledger}
+          month={month}
+          onMonth={(next) => setScreen((current) => (current.name === 'ready' ? { ...current, month: next } : current))}
+          onList={(filters) => {
             const { imported: _imported, restored: _restored, ...rest } = screen;
-            setScreen({ ...rest, transactions: { filters: { ...NO_FILTERS, onlyToSort } } });
+            setScreen({ ...rest, month, transactions: { filters: { ...NO_FILTERS, ...filters } } });
           }}
           onLock={lock}
-          onStatements={(files) => setScreen({ name: 'import', from: screen, files })}
-          backups={{
-            lastBackupAt: screen.ledger.settings.lastBackupAt,
-            onBackup: () => backup(screen),
-            onRestore: () => setScreen({ name: 'restore', from: screen }),
-          }}
-          notices={
-            <>
-              {!backend.persistent && (
-                <p class="notice" role="status">
-                  Browser preview: nothing is saved. Saving works only in the Mac app.
-                </p>
-              )}
-              {screen.recoveredFromPrevious && (
-                <p class="notice notice-warning" role="alert">
-                  The latest save couldn't be read, so the previous saved version was opened.
-                </p>
-              )}
-              {screen.imported && (
-                <p class="notice notice-success" role="status">
-                  Added {screen.imported.added} {screen.imported.added === 1 ? 'transaction' : 'transactions'} from{' '}
-                  {screen.imported.statements} {screen.imported.statements === 1 ? 'statement' : 'statements'}.
-                  {screen.imported.needsReview > 0 &&
-                    ` ${screen.imported.needsReview} need a closer look later (for example, choosing a category).`}
-                </p>
-              )}
-              {screen.restored && (
-                <p class="notice notice-success" role="status">
-                  Restored from your backup.
-                  {screen.restored.passphraseChanged &&
-                    ' From now on, unlock with the passphrase you used for the restore.'}
-                </p>
-              )}
-            </>
-          }
+          onStatements={onStatements}
+          backups={backups}
+          notices={notices}
         />
       );
   }

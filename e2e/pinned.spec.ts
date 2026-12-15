@@ -36,7 +36,7 @@ test('statement review: column headings and the Add / Cancel bar stay in view', 
 test('transaction list: the title row, filters and the current day heading stay in view', async ({ page }) => {
   await chooseStatements(page);
   await page.getByRole('button', { name: /^Add \d+ transactions$/ }).click();
-  await page.getByRole('button', { name: 'See your transactions' }).click();
+  await page.getByRole('button', { name: 'All transactions' }).click();
 
   await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
   const bar = (await page.locator('.pinned-top').boundingBox())!;
