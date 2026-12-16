@@ -7,7 +7,7 @@ const EXAMPLE = {
   spendingCents: 688_000,
   topSpending: [
     { name: 'Housing', cents: 245_000 },
-    { name: 'Childcare & School', cents: 132_000 },
+    { name: 'Shopping', cents: 132_000 },
     { name: 'Groceries', cents: 98_000 },
     { name: 'Dining & Takeout', cents: 41_000 },
     { name: 'Transportation', cents: 37_000 },

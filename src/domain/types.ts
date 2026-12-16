@@ -22,8 +22,10 @@ import type { Cents } from './money';
  * hidden built-in categories (`icon`, `setByHousehold`). Version 2 data opens
  * unchanged apart from the number; an older app refuses version 3 rather
  * than resetting the household's names and hidden categories.
+ * 4 (2026-12-16): four built-in categories retired (see `migrateLedger`);
+ * an older app refuses version 4 rather than adding them back.
  */
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 
 /** ISO calendar date, "YYYY-MM-DD". No times or time zones. */
 export type IsoDate = string;
@@ -67,7 +69,7 @@ export interface Category {
   parentId?: Id;
   /** Built-in categories cannot be deleted (they can be renamed or hidden). */
   builtIn: boolean;
-  /** Shown prominently on the dashboard even when small (e.g. Childcare & School). */
+  /** Shown prominently on the dashboard even when small. No current category uses it. */
   prominent?: boolean;
   /** Left out of the pickers; anything already in it keeps counting under it. */
   hidden?: boolean;

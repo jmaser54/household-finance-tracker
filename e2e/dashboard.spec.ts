@@ -83,12 +83,20 @@ test('a month not fully covered says so and names the missing days; overspending
   // One card statement, December 16 to January 15: no month is complete.
   await householdWith(page, ['card-2025-12.pdf']);
   await expect(month(page)).toHaveValue('2026-01'); // the latest month with transactions
-  await expect(badge(page)).toHaveText('Not a complete month');
-  await expect(note(page)).toContainText('Jan 16–31');
+  await expect(badge(page)).toContainText('Not a complete month');
+  // A small badge; the details open on request, and the numbers come first.
+  await expect(note(page)).toHaveCount(0);
   await expect(page.getByTestId('left-over')).toHaveText(/^Spent \$[\d,]+ more than came in$/);
+  await badge(page).click();
+  await expect(badge(page)).toHaveAttribute('aria-expanded', 'true');
+  await expect(note(page)).toContainText('Jan 16–31');
+  await page.keyboard.press('Escape');
+  await expect(note(page)).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Previous month' }).click();
   await expect(month(page)).toHaveValue('2025-12');
+  await expect(note(page)).toHaveCount(0); // closed again for the new month
+  await badge(page).click();
   await expect(note(page)).toContainText('Dec 1–15');
 });
 
@@ -96,14 +104,19 @@ test("an account's partial first month is incomplete, and it doesn't count after
   // Checking covers March; the card's only statement covers March 14 to April 13.
   await householdWith(page, ['checking-2026-03.pdf', 'card-bare-headings-2026-04.pdf']);
   await expect(month(page)).toHaveValue('2026-04');
-  await expect(badge(page)).toHaveText('Not a complete month');
+  await expect(badge(page)).toContainText('Not a complete month');
+  await badge(page).click();
   await expect(note(page)).toContainText('Apr 14–30');
   await expect(note(page).locator('li')).toHaveCount(1); // checking's history ended in March
 
   await month(page).selectOption('2026-03');
-  await expect(badge(page)).toHaveText('Not a complete month');
+  await expect(badge(page)).toContainText('Not a complete month');
+  await badge(page).click();
   await expect(note(page)).toContainText('Mar 1–13');
   await expect(note(page).locator('li')).toHaveCount(1); // checking covers all of March
+  // Clicking elsewhere closes it.
+  await page.getByTestId('went-out').click();
+  await expect(note(page)).toHaveCount(0);
 });
 
 test('spending is compared with last month only when both months had the same accounts', async ({ page }) => {

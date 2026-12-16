@@ -197,3 +197,13 @@ export function sendBack(ledger: LedgerDocument, ruleId: Id, ids: readonly Id[])
   });
   return { ledger: { ...ledger, transactions }, changed };
 }
+
+/**
+ * Does the name a rule matches contain this search text, ignoring capitals and
+ * extra spaces? Used only to narrow the list; it never changes a rule.
+ */
+export function ruleMatches(rule: CategorizationRule, query: string): boolean {
+  const tidy = (text: string) => text.trim().replace(/\s+/g, ' ').toLocaleLowerCase();
+  const wanted = tidy(query);
+  return wanted === '' || tidy(rule.match.text).includes(wanted);
+}

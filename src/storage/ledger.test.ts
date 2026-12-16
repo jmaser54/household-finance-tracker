@@ -28,7 +28,8 @@ describe('ledger document', () => {
   it('round-trips an empty ledger with the default categories', () => {
     const ledger = parseLedger(serializeLedger(emptyLedger()));
     expect(ledger.schemaVersion).toBe(SCHEMA_VERSION);
-    expect(ledger.categories.some((c) => c.id === 'exp.childcare_school')).toBe(true);
+    expect(ledger.categories.some((c) => c.id === 'exp.personal')).toBe(true);
+    expect(ledger.categories.some((c) => c.id === 'exp.childcare_school')).toBe(false);
   });
 
   it('round-trips a ledger with synthetic data exactly', () => {

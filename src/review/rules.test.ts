@@ -10,6 +10,7 @@ import {
   editRule,
   previewBringInLine,
   previewSendBack,
+  ruleMatches,
   ruleUsage,
   sendBack,
   unknownRuleTransactions,
@@ -200,5 +201,19 @@ describe('attribution that is not recorded', () => {
     expect(ruleUsage(mixed, ruleId).sorted.map((t) => t.id)).toEqual(['b', 'c']);
     expect(sendBack(mixed, ruleId, ['x', 'y']).changed).toBe(0);
     expect(bringInLine(mixed, ruleId, ['x', 'y']).changed).toBe(0);
+  });
+});
+
+describe('searching rules', () => {
+  it('matches the name a rule looks for, ignoring capitals and extra spaces, and changes nothing', () => {
+    const { ledger } = withRule();
+    const rule = ledger.rules[0]!;
+    const before = serializeLedger(ledger);
+    expect(ruleMatches(rule, 'corner')).toBe(true);
+    expect(ruleMatches(rule, 'CORNER   market')).toBe(true);
+    expect(ruleMatches(rule, '  ')).toBe(true);
+    expect(ruleMatches(rule, 'market corner')).toBe(false);
+    expect(ruleMatches(rule, 'shopping')).toBe(false); // the category's name isn't searched
+    expect(serializeLedger(ledger)).toBe(before);
   });
 });

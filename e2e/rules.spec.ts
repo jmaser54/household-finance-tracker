@@ -100,3 +100,34 @@ test('one-time choices make no rule; "also" makes one that can be changed, corre
   await openList(page);
   expect(await coffeeCategories(page)).toEqual(['❔ Uncategorized', '🍔 Eating Out', '🍔 Eating Out']);
 });
+
+test('rules can be searched by name, ignoring capitals, without changing them', async ({ page }) => {
+  await householdWith(page, ['checking-2026-03.pdf', 'card-2026-03.pdf']);
+  await page.getByRole('button', { name: 'All transactions' }).click();
+  await coffee(page).filter({ hasText: 'Uncategorized' }).first().click();
+  await panel(page).getByLabel(/Also use my choice for the/).check();
+  await panel(page).getByRole('button', { name: 'Eating Out' }).click();
+  await openRules(page);
+
+  const search = page.getByRole('searchbox', { name: 'Search rules' });
+  await search.pressSequentially('COFFEE');
+  await expect(search).toHaveValue('COFFEE');
+  await expect(page.getByRole('heading', { name: 'Rules in use (1 of 1)' })).toBeVisible();
+  const row = page.locator('.rule-row', { hasText: 'Sample Coffee Co' });
+  await expect(row).toContainText('Eating Out');
+  await expect(row).toContainText('past transaction');
+
+  await search.fill('grocer');
+  await expect(page.locator('.rule-row')).toHaveCount(0);
+  await expect(page.getByText('No rules match “grocer”.')).toBeVisible();
+  await page.getByRole('button', { name: 'Clear search' }).click();
+  await expect(search).toHaveValue('');
+  await expect(page.getByRole('heading', { name: 'Rules in use (1)' })).toBeVisible();
+
+  // The search stays while a rule is opened and closed, and opening still works.
+  await search.fill('sample');
+  await row.click();
+  await expect(page.getByLabel('Name to match')).toHaveValue('Sample Coffee Co');
+  await page.getByRole('button', { name: /All rules/ }).click();
+  await expect(search).toHaveValue('sample');
+});

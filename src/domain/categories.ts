@@ -48,12 +48,8 @@ const SEEDS: Seed[] = [
   expense('exp.transport.auto', 'Car Payment & Upkeep', { parentId: 'exp.transport', ...hidden }),
   expense('exp.transport.transit', 'Transit, Parking & Rides', { parentId: 'exp.transport', ...hidden }),
 
-  // Not in the list for now; kept so they can come back (ids and data intact)
-  expense('exp.childcare_school', 'Childcare & School', { prominent: true, ...hidden }),
-  expense('exp.kids', 'Kids & Family', hidden),
-  expense('exp.insurance', 'Insurance', hidden),
+  // Not in the list for now; kept so it can come back (id and data intact)
   expense('exp.personal', 'Personal Care', hidden),
-  expense('exp.taxes', 'Taxes', hidden),
 
   // Money coming in, never mixed into the spending list
   income('inc.employment', 'Paychecks'),
@@ -69,6 +65,48 @@ const SEEDS: Seed[] = [
 ];
 
 export const DEFAULT_CATEGORIES: readonly Category[] = SEEDS.map((seed) => ({ ...seed, builtIn: true }));
+
+/**
+ * Built-in categories this version no longer has (removed 2026-12-16, schema
+ * version 4), with the icon they showed. Nothing guessed into them. A
+ * household that never used one loses it; one that did keeps it as its own
+ * category (`retireBuiltInCategories`).
+ */
+export const RETIRED_BUILT_IN_CATEGORIES: ReadonlyMap<string, string> = new Map([
+  ['exp.childcare_school', '🎒'],
+  ['exp.kids', '🧸'],
+  ['exp.insurance', '☂️'],
+  ['exp.taxes', '🏛️'],
+]);
+
+/**
+ * Removes the retired built-in categories from a household's list. One that
+ * anything refers to (a transaction, a split, a rule, deleted rules included,
+ * or a subcategory) is kept with its id, name, visibility and transactions,
+ * and becomes the household's own category, with the icon it had: nothing is
+ * recategorized, no total changes and every rule keeps working. One nothing
+ * refers to is dropped. Returns the same categories array when there is
+ * nothing to do.
+ */
+export function retireBuiltInCategories(
+  categories: readonly Category[],
+  referenced: ReadonlySet<string>,
+): Category[] {
+  if (!categories.some((c) => c.builtIn && RETIRED_BUILT_IN_CATEGORIES.has(c.id))) return categories as Category[];
+  const parents = new Set(categories.map((c) => c.parentId).filter((id): id is string => id !== undefined));
+  const next: Category[] = [];
+  for (const category of categories) {
+    const icon = category.builtIn ? RETIRED_BUILT_IN_CATEGORIES.get(category.id) : undefined;
+    if (icon === undefined) {
+      next.push(category);
+      continue;
+    }
+    if (!referenced.has(category.id) && !parents.has(category.id)) continue;
+    const { prominent: _prominent, setByHousehold: _own, ...rest } = category;
+    next.push({ ...rest, builtIn: false, icon: category.icon ?? icon });
+  }
+  return next;
+}
 
 /** Where something that couldn't be classified with confidence goes, by direction. */
 export const UNCATEGORIZED_IDS: ReadonlySet<string> = new Set(['exp.uncategorized', 'inc.uncategorized']);

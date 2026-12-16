@@ -93,7 +93,7 @@ test('add, use, rename, hide and show again a category of our own, with its icon
   await row(page, 'Kids Care').getByRole('button', { name: 'Change' }).click();
   await expect(row(page, 'Kids Care')).toContainText('1 rule still sorts new transactions into it');
   await row(page, 'Kids Care').getByRole('button', { name: 'Hide Kids Care' }).click();
-  const hidden = page.getByRole('region', { name: 'Hidden (6)' });
+  const hidden = page.getByRole('region', { name: 'Hidden (2)' });
   await expect(hidden.locator('[data-category="Kids Care"]')).toContainText('3 transactions');
   await home(page);
   await expect(page.locator('.dash-bar', { hasText: 'Kids Care' })).toBeVisible();
@@ -107,7 +107,7 @@ test('add, use, rename, hide and show again a category of our own, with its icon
 
   // Shown again, it's offered again.
   await openCategories(page);
-  await page.getByRole('region', { name: 'Hidden (6)' }).locator('[data-category="Kids Care"]').getByRole('button', { name: 'Show again' }).click();
+  await page.getByRole('region', { name: 'Hidden (2)' }).locator('[data-category="Kids Care"]').getByRole('button', { name: 'Show again' }).click();
   await expect(page.getByRole('region', { name: 'Spending' }).locator('[data-category="Kids Care"]')).toBeVisible();
   await openList(page);
   await coffee(page).first().click();
@@ -117,9 +117,13 @@ test('add, use, rename, hide and show again a category of our own, with its icon
 test('built-in hidden categories can be shown again, and an unused category of our own can be deleted', async ({ page }) => {
   await householdWith(page, ['checking-2026-03.pdf']);
   await page.getByRole('button', { name: 'Categories', exact: true }).click();
-  const hidden = page.getByRole('region', { name: 'Hidden (5)' });
-  await hidden.locator('[data-category="Childcare & School"]').getByRole('button', { name: 'Show again' }).click();
-  await expect(page.getByRole('region', { name: 'Spending' }).locator('[data-category="Childcare & School"] .category-chip')).toHaveText('🎒 Childcare & School');
+  // Only Personal Care is hidden; the four retired built-ins are gone.
+  const hidden = page.getByRole('region', { name: 'Hidden (1)' });
+  await expect(hidden.locator('li')).toHaveCount(1);
+  for (const name of ['Childcare & School', 'Kids & Family', 'Insurance', 'Taxes']) await expect(row(page, name)).toHaveCount(0);
+  await hidden.locator('[data-category="Personal Care"]').getByRole('button', { name: 'Show again' }).click();
+  await expect(page.getByRole('region', { name: 'Spending' }).locator('[data-category="Personal Care"] .category-chip')).toHaveText('💈 Personal Care');
+  await expect(page.getByRole('region', { name: 'Hidden (0)' })).toContainText('Nothing is hidden.');
 
   // A new icon for a built-in category.
   const pets = page.getByRole('region', { name: 'Spending' }).locator('[data-category="Pets"]');
@@ -137,4 +141,46 @@ test('built-in hidden categories can be shown again, and an unused category of o
   await row(page, 'Typo Category').getByRole('button', { name: 'Change' }).click();
   await row(page, 'Typo Category').getByRole('button', { name: 'Delete Typo Category' }).click();
   await expect(row(page, 'Typo Category')).toHaveCount(0);
+});
+
+test('a new category can be made from the transaction panel and is chosen for that transaction at once', async ({ page }) => {
+  await householdWith(page, ['checking-2026-03.pdf', 'card-2026-03.pdf']);
+  await page.getByRole('button', { name: 'All transactions' }).click();
+  await coffee(page).filter({ hasText: 'Uncategorized' }).first().click();
+  await panel(page).getByLabel('Note').fill('Team treat');
+
+  // From the Spending section: Spending is already chosen.
+  await panel(page).locator('.category-section', { hasText: 'Spending' }).getByRole('button', { name: 'New category' }).click();
+  const dialog = page.getByRole('dialog', { name: 'New category' });
+  await expect(dialog.getByLabel('Name')).toBeFocused();
+  await expect(dialog.getByLabel('Spending')).toBeChecked();
+
+  // A problem keeps the dialog open with what was typed.
+  await dialog.getByLabel('Name').fill('eating out');
+  await dialog.getByRole('button', { name: 'Add and choose' }).click();
+  await expect(dialog.getByRole('alert')).toContainText('There’s already a category with that name.');
+  await expect(dialog.getByLabel('Name')).toHaveValue('eating out');
+
+  await dialog.getByLabel('Name').fill('Coffee Runs');
+  await dialog.getByRole('button', { name: 'Choose icon' }).click();
+  await dialog.getByRole('button', { name: 'Coffee' }).click();
+  await dialog.getByRole('button', { name: 'Add and choose' }).click();
+  await expect(dialog).toHaveCount(0);
+
+  // Same transaction, still open, now in the new category; the note is kept.
+  await expect(panel(page).getByRole('button', { name: 'Coffee Runs' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(panel(page).getByLabel('Note')).toHaveValue('Team treat');
+  expect(await coffeeCategories(page)).toContain('☕ Coffee Runs');
+  expect((await coffeeCategories(page)).filter((c) => c === '☕ Coffee Runs')).toHaveLength(1);
+
+  // From Money in, Money in is chosen; Escape closes only the dialog.
+  await panel(page).locator('.category-section', { hasText: 'Money in' }).getByRole('button', { name: 'New category' }).click();
+  await expect(page.getByRole('dialog').getByLabel('Money in')).toBeChecked();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(panel(page)).toBeVisible();
+
+  // It's listed under Categories as one of ours.
+  await openCategories(page);
+  await expect(row(page, 'Coffee Runs')).toContainText('1 transaction · yours');
 });

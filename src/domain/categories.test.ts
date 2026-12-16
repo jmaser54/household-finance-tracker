@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CATCH_ALL_CATEGORY_IDS, DEFAULT_CATEGORIES, refreshBuiltInCategories } from './categories';
+import { CATCH_ALL_CATEGORY_IDS, DEFAULT_CATEGORIES, refreshBuiltInCategories, RETIRED_BUILT_IN_CATEGORIES, retireBuiltInCategories } from './categories';
 import type { Category } from './types';
 
 const byId = new Map(DEFAULT_CATEGORIES.map((c) => [c.id, c]));
@@ -28,12 +28,10 @@ describe('the category list', () => {
     expect(byId.get('xfer.internal')?.kind).toBe('transfer');
   });
 
-  it('keeps every earlier built-in id, hiding the ones not in the list so they can come back', () => {
-    for (const id of ['exp.childcare_school', 'exp.kids', 'exp.insurance', 'exp.personal', 'exp.taxes']) {
-      expect(byId.get(id), id).toMatchObject({ kind: 'expense', hidden: true });
-      expect(byId.get(id)?.parentId, id).toBeUndefined();
-    }
-    expect(byId.get('exp.childcare_school')?.prominent).toBe(true);
+  it('keeps Personal Care hidden so it can come back, and no longer has the four retired categories', () => {
+    expect(byId.get('exp.personal')).toMatchObject({ kind: 'expense', hidden: true });
+    for (const id of RETIRED_BUILT_IN_CATEGORIES.keys()) expect(byId.has(id), id).toBe(false);
+    expect(DEFAULT_CATEGORIES.some((c) => c.prominent)).toBe(false);
   });
 
   it('folds subcategories into a visible parent of the same kind, one level deep', () => {
@@ -58,7 +56,7 @@ describe('refreshing an existing household\'s built-in categories', () => {
   const older: Category[] = [
     { id: 'exp.housing', name: 'Housing', kind: 'expense', builtIn: true },
     { id: 'exp.housing.utilities', name: 'Utilities', kind: 'expense', parentId: 'exp.housing', builtIn: true },
-    { id: 'exp.childcare_school', name: 'Childcare & School', kind: 'expense', builtIn: true, prominent: true },
+    { id: 'exp.personal', name: 'Personal', kind: 'expense', builtIn: true },
     { id: 'inc.employment', name: 'Employment Income', kind: 'income', builtIn: true },
     { id: 'custom.1', name: 'Our own', kind: 'expense', builtIn: false },
   ];
@@ -68,7 +66,7 @@ describe('refreshing an existing household\'s built-in categories', () => {
     const get = (id: string) => refreshed.find((c) => c.id === id);
     expect(get('exp.housing')?.name).toBe('Home');
     expect(get('exp.housing.utilities')?.parentId).toBe('exp.bills');
-    expect(get('exp.childcare_school')).toMatchObject({ hidden: true, prominent: true });
+    expect(get('exp.personal')).toMatchObject({ name: 'Personal Care', hidden: true });
     expect(get('inc.employment')?.name).toBe('Paychecks');
     expect(get('custom.1')).toEqual(older[4]);
     for (const c of DEFAULT_CATEGORIES) expect(get(c.id), c.id).toBeDefined();
@@ -77,5 +75,39 @@ describe('refreshing an existing household\'s built-in categories', () => {
   it('changes nothing when already current', () => {
     const current = DEFAULT_CATEGORIES.map((c) => ({ ...c }));
     expect(refreshBuiltInCategories(current)).toBe(current);
+  });
+});
+
+describe('retiring Childcare & School, Kids & Family, Insurance and Taxes', () => {
+  const withRetired: Category[] = [
+    ...DEFAULT_CATEGORIES.map((c) => ({ ...c })),
+    { id: 'exp.childcare_school', name: 'Childcare & School', kind: 'expense', builtIn: true, prominent: true, hidden: true },
+    { id: 'exp.kids', name: 'Kids & Family', kind: 'expense', builtIn: true, hidden: true },
+    { id: 'exp.insurance', name: 'Home Insurance', kind: 'expense', builtIn: true, setByHousehold: { name: true, hidden: true } },
+    { id: 'exp.taxes', name: 'Taxes', kind: 'expense', builtIn: true, hidden: true, icon: '🧾' },
+  ];
+
+  it('drops the ones nothing refers to', () => {
+    const next = retireBuiltInCategories(withRetired, new Set(['exp.groceries']));
+    expect(next).toEqual(DEFAULT_CATEGORIES);
+  });
+
+  it("keeps the ones with history as the household's own, with their id, name, visibility and icon", () => {
+    const next = retireBuiltInCategories(withRetired, new Set(['exp.childcare_school', 'exp.insurance', 'exp.taxes']));
+    const get = (id: string) => next.find((c) => c.id === id);
+    expect(get('exp.childcare_school')).toEqual({ id: 'exp.childcare_school', name: 'Childcare & School', kind: 'expense', builtIn: false, hidden: true, icon: '🎒' });
+    expect(get('exp.insurance')).toEqual({ id: 'exp.insurance', name: 'Home Insurance', kind: 'expense', builtIn: false, icon: '☂️' });
+    expect(get('exp.taxes')?.icon).toBe('🧾');
+    expect(get('exp.kids')).toBeUndefined();
+    // The refresh on opening never brings them back as built-ins.
+    expect(refreshBuiltInCategories(next).filter((c) => RETIRED_BUILT_IN_CATEGORIES.has(c.id)).every((c) => !c.builtIn)).toBe(true);
+    expect(refreshBuiltInCategories(DEFAULT_CATEGORIES.map((c) => ({ ...c }))).some((c) => RETIRED_BUILT_IN_CATEGORIES.has(c.id))).toBe(false);
+  });
+
+  it('keeps one a subcategory points to, and leaves a list without them as it is', () => {
+    const child: Category = { id: 'own.x', name: 'Lessons', kind: 'expense', builtIn: false, parentId: 'exp.kids' };
+    expect(retireBuiltInCategories([...withRetired, child], new Set()).find((c) => c.id === 'exp.kids')?.builtIn).toBe(false);
+    const current = DEFAULT_CATEGORIES.map((c) => ({ ...c }));
+    expect(retireBuiltInCategories(current, new Set())).toBe(current);
   });
 });

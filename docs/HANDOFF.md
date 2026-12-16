@@ -55,7 +55,7 @@ These come from `PROJECT_PRINCIPLES.md`, which is the official source of truth. 
   - *Spending:* Home, Bills & Utilities, Groceries, Eating Out, Transportation, Shopping, Health, Entertainment, Travel, Pets, Gifts & Giving, Fees, Cash, Other.
   - *Money in:* Paychecks, Gifts, Refunds, Interest, Other Income.
   - Plus *Uncategorized* (= "ready to sort") and *Moved between your accounts*.
-  - Old categories (Childcare & School, Kids & Family, Insurance, Personal Care, Taxes) are **hidden, not deleted**, and can come back.
+  - Personal Care is **hidden, not deleted**, and can come back. Childcare & School, Kids & Family, Insurance and Taxes were retired (Dec 2026); any of them you'd used were kept as your own categories, and you can add your own anytime, including from "+ New category" while sorting.
 - **Starting guesses are conservative.** The app only auto-categorizes when a word clearly says what it is ("PHARMACY", "GROCERY", "NETFLIX"). Mixed stores (Walmart, Target) stay Uncategorized rather than being confidently wrong.
 - **Corrections only change one transaction** unless you tick "Also use my choice for the N other … transactions, and future ones" (unticked by default). Your own choices are never overwritten.
 - **Typography:** the Mac's own rounded system font (no extra font files). **Colors:** sky, sun, grass, clay, ink; chunky outlines and offset shadows.
@@ -100,7 +100,7 @@ These come from `PROJECT_PRINCIPLES.md`, which is the official source of truth. 
 ## 7. Phase E2 dashboard (built)
 
 **What was built**, as decided (details in `PROJECT_PRINCIPLES.md` §13):
-- Home is the dashboard once there's data. It opens on the **latest complete month** (else the latest month with transactions), with ‹ › and a jump list, pinned at the top, and a "✓ Complete month" / "Not a complete month" label.
+- Home is the dashboard once there's data. It opens on the **latest complete month** (else the latest month with transactions), with ‹ › and a jump list, pinned at the top, and a "✓ Complete month" label, or a small "⚠️ Not a complete month" badge you can click for the missing days.
 - **Came in · Went out · Left over** in whole dollars; when negative, "Spent $340 more than came in" in clay.
 - **Where it went** (largest first, $ and %; Uncategorized grey and dashed with "Sort these") and **Where it came from** (Paychecks first). Every bar opens exactly its transactions with a matching total; ← Home returns to the same month.
 - **Moved between your accounts** is its own clickable line, never in the totals. Footer: ready to sort, all transactions, add statements, backups.

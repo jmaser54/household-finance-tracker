@@ -203,7 +203,7 @@ A crash at any step leaves a readable `ledger.age`, old or new. This is tested b
 - **The real save and open panels can't be clicked in CI.** The CI-only smoke build uses a fixed file in the container in their place. The panels themselves are first exercised on your Mac.
 - Time Machine also copies the encrypted data file. That is a bonus, not the backup plan.
 
-## 8. Data model (schema v3)
+## 8. Data model (schema v4)
 
 The types live in `src/domain/types.ts` and the taxonomy in `src/domain/categories.ts`.
 
@@ -217,7 +217,7 @@ The types live in `src/domain/types.ts` and the taxonomy in `src/domain/categori
 - **Rule attribution:** a transaction sorted by a rule has `classification.source = 'rule'` and `classification.ruleId`. Choosing or confirming a category by hand sets `source = 'user'` (a confirmed one may keep its `ruleId`, but it is the person's). A deleted rule is kept so these links stay valid.
 - **Sign convention:** negative means money out or debt up; positive means money in or debt down.
 - **Recognition rules** are implemented in `src/domain/calculations.ts` (*done*).
-- The saved file wraps these records with a schema version. Migrations are pure TypeScript functions in `parseLedger` (`src/storage/ledger.ts`), each with a test. **1 → 2** and **2 → 3** change only the version number (`src/storage/migration.test.ts` opens synthetic version 1 and version 2 households, and checks the household's own categories, icons and renamed or hidden built-ins survive saving, reopening, the on-open refresh and a backup restore). A file newer than the app is refused, so an older app never misreads deleted rules or resets the household's categories.
+- The saved file wraps these records with a schema version. Migrations are pure TypeScript functions in `parseLedger` (`src/storage/ledger.ts`), each with a test. **1 → 2** and **2 → 3** change only the version number; **3 → 4** retires Childcare & School, Kids & Family, Insurance and Taxes (`retireBuiltInCategories` in `src/domain/categories.ts`): removed when nothing refers to them, otherwise kept as the household's own category with the same id, name, visibility and an icon, so no transaction, total or rule changes (`src/storage/migration.test.ts` opens synthetic version 1 and version 2 households, and checks the household's own categories, icons and renamed or hidden built-ins survive saving, reopening, the on-open refresh and a backup restore). A file newer than the app is refused, so an older app never misreads deleted rules or resets the household's categories.
 - **On open,** `refreshBuiltInCategories` brings built-in categories up to date (names, grouping, new ones) but keeps what `setByHousehold` marks and any chosen icon; the household's own categories are untouched. Pickers list the household's own categories after the built-in ones of the same type, before Uncategorized.
 
 ## 9. Import pipeline (*done*, Phase D)
@@ -329,18 +329,20 @@ The types live in `src/domain/types.ts` and the taxonomy in `src/domain/categori
 
 - **Screen** (`src/ui/Rules.tsx`, from the dashboard footer): rules in use, each with its name, direction, category and how many past transactions it sorted (and how many are no longer in its category); deleted rules that still have sorted transactions. One rule shows what it does, an edit form with a plain explanation of the effect before saving, delete with a confirmation, the past transactions it sorted with checkboxes, and the ones the person has since set or confirmed (read-only).
 - **Logic** (`src/review/rules.ts`, pure): `activeRules`, `ruleUsage` (sorted / differs / yours), `unknownRuleTransactions`, `editRule` (refuses an empty name, an unknown category, or a name another rule already matches; no transaction changes), `deleteRule` (sets `deletedAt`; no transaction changes), `previewBringInLine` / `bringInLine` and `previewSendBack` / `sendBack` (only transactions with `source = 'rule'` and that `ruleId`; sending back sets Uncategorized by direction, `source = 'default'`, no `ruleId`).
+- **Search** narrows the rule list by the name a rule matches (`ruleMatches`, ignoring capitals and extra spaces); it never changes a rule.
 - `ruleFor` (imports) and "also" ignore deleted rules; "also" after a deletion makes a new rule.
 
 ## 9d. Categories (*done*)
 
 - **Screen** (`src/ui/Categories.tsx`, from the dashboard footer): add (name, Spending or Money in, optional icon); Spending, Money in and moves between accounts, each category with its icon and how many transactions are in it; *Change* opens rename, icon, hide, and delete for an unused one of the household's own; Hidden lists hidden categories with *Show again*. Protected ones show "Always available".
 - **Logic** (`src/review/categories.ts`, pure): `addCategory`, `renameCategory`, `setCategoryHidden`, `setCategoryIcon`, `deleteCategory`, `categoryUse`, `isManageable`, `SYSTEM_CATEGORY_IDS`. None of them changes a transaction or rule.
+- **From the pickers** (`src/ui/NewCategory.tsx`): one `CategoryForm` serves the Categories screen and `NewCategoryDialog`, opened by "+ New category" in the transaction panel. The panel adds the category with `addCategory` on the latest ledger and then chooses it for the open transaction like any category button.
 - **Look** (`src/ui/categoryLook.ts`): `lookFor(category)` takes a chosen icon first, then the built-in look, then a default for the type.
 - **Imports** (`src/import/plan.ts`, and the on-open re-guess in `upgradeLedger`): a built-in first guess into a hidden category becomes Uncategorized, ready to sort. Rules still apply.
 
 ## 9b. The month dashboard (*done*, phase 2)
 
-- **Screen** (`src/ui/Dashboard.tsx`): a pinned month bar (previous, jump list, next, and "✓ Complete month" or "Not a complete month"); a note naming each account and its missing days when incomplete; *Came in*, *Went out*, *Left over* in whole dollars ("Spent $X more than came in" in clay when negative); comparisons; *Where it went* and *Where it came from* bars; a line for moves between accounts; a footer with ready to sort, all transactions, add statements and backups. Statement PDFs can also be dropped anywhere on it.
+- **Screen** (`src/ui/Dashboard.tsx`): a pinned month bar (previous, jump list, next, and "✓ Complete month" or "Not a complete month"); when incomplete, a small badge that opens a popover naming each account and its missing days (Escape or a click elsewhere closes it); a slim one-row header with the house, the name and Lock; *Came in*, *Went out*, *Left over* in whole dollars ("Spent $X more than came in" in clay when negative); comparisons; *Where it went* and *Where it came from* bars; a line for moves between accounts; a footer with ready to sort, all transactions, add statements and backups. Statement PDFs can also be dropped anywhere on it.
 - **Model** (`src/dashboard/month.ts`, pure): `availableMonths`, `defaultMonth` (latest complete month, else latest month with transactions), `dashboardMonth` (one `summarize()` over the calendar month; bars, shares, income order, moved ids) and `comparisons`.
 - **Coverage** (`src/domain/coverage.ts`, pure): per account, history = first statement start to last statement end; a month is in scope for an account when the history reaches into it; the account covers it only if the union of its statement periods includes every day. Complete = at least one account in scope and none with missing days. `comparable` also requires the same set of in-scope accounts in both months.
 - **Drilldown:** a bar opens the list with `month`, `categoryId` and a `view` (`spending`, `income` or `moved`). In a view the list keeps exactly the transaction ids `summarize()` counted for that month and category (a split counts in each of its categories), and a line above the list gives the exact total, which equals the bar before rounding. The dashboard's month is kept in the app state, so **← Home** returns to it.

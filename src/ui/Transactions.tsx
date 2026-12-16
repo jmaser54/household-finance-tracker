@@ -12,7 +12,9 @@ import type { Category, Id, Transaction } from '../domain/types';
 import { newId } from '../import/ids';
 import { isReadyToSort, looksRight, othersLike, setCategory, setName, setNote } from '../review/edits';
 import type { LedgerDocument } from '../storage/ledger';
+import { addCategory, type CategoryProblem, type OwnKind } from '../review/categories';
 import { lookFor, shownCategory } from './categoryLook';
+import { NewCategoryDialog, type NewCategoryInput } from './NewCategory';
 import { monthLabel } from './labels';
 import type { SaveState } from './saveQueue';
 
@@ -183,6 +185,14 @@ export function TransactionsScreen({
     else groups.push({ day: t.postedDate, items: [t] });
   }
 
+  /** Adds a category from the panel's "+ New category", on top of the latest ledger. */
+  const createCategory = (input: NewCategoryInput): Category | CategoryProblem => {
+    const result = addCategory(latest.current, input, newId);
+    if ('problem' in result) return result.problem;
+    edit(() => result.ledger);
+    return result.category;
+  };
+
   /** After a category is chosen while sorting, the next one waiting opens by itself. */
   const chooseCategory = (categoryId: Id, alsoOthers: boolean) => {
     if (!selected) return;
@@ -324,6 +334,7 @@ export function TransactionsScreen({
             accountName={accounts.get(selected.accountId)?.displayName ?? ''}
             onClose={() => setSelectedId(null)}
             onChooseCategory={chooseCategory}
+            onCreateCategory={createCategory}
             onEdit={edit}
           />
         )}
@@ -339,6 +350,7 @@ function DetailPanel({
   accountName,
   onClose,
   onChooseCategory,
+  onCreateCategory,
   onEdit,
 }: {
   ledger: LedgerDocument;
@@ -347,24 +359,32 @@ function DetailPanel({
   accountName: string;
   onClose: () => void;
   onChooseCategory: (categoryId: Id, alsoOthers: boolean) => void;
+  onCreateCategory: (input: NewCategoryInput) => Category | CategoryProblem;
   onEdit: (change: (ledger: LedgerDocument) => LedgerDocument) => void;
 }) {
   const [alsoOthers, setAlsoOthers] = useState(false);
   const [name, setNameInput] = useState(t.merchant);
   const [note, setNoteInput] = useState(t.note ?? '');
   const [message, setMessage] = useState<string | null>(null);
+  const [newKind, setNewKind] = useState<OwnKind | null>(null);
   const panel = useRef<HTMLElement>(null);
   const others = othersLike(ledger, t.id).length;
   const current = shownCategory(ledger.categories, t.classification.categoryId);
   const movement = t.kind === 'transfer' || t.kind === 'card_payment';
   const rule = t.classification.source === 'rule' ? ledger.rules.find((r) => r.id === t.classification.ruleId) : undefined;
 
+  // Focus moves to the panel once, when it opens. `onClose` is a new function on
+  // every render of the list (each keystroke in the search, each save), so the
+  // effect must not depend on it: re-running it pulled focus out of whatever
+  // field the person was typing in. The Escape handler reads the latest one.
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
   useEffect(() => {
     panel.current?.focus({ preventScroll: true });
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && closeRef.current();
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  }, []);
 
   const choose = (category: Category) => {
     const wasMovement = movement;
@@ -374,7 +394,16 @@ function DetailPanel({
     else setMessage(null);
   };
 
-  const section = (title: string, list: Category[]) => (
+  // A category added here is chosen for this transaction straight away,
+  // exactly as if its button had been clicked (with "also" as ticked).
+  const create = (input: NewCategoryInput) => {
+    const created = onCreateCategory(input);
+    if (typeof created === 'string') return created;
+    choose(created);
+    return null;
+  };
+
+  const section = (title: string, list: Category[], kind?: OwnKind) => (
     <div class="category-section">
       <h4>{title}</h4>
       <div class="category-grid">
@@ -397,6 +426,14 @@ function DetailPanel({
             </button>
           );
         })}
+        {kind && (
+          <button type="button" class="category-button category-new" onClick={() => setNewKind(kind)}>
+            <span class="category-icon" aria-hidden="true">
+              ＋
+            </span>
+            New category
+          </button>
+        )}
       </div>
     </div>
   );
@@ -463,16 +500,17 @@ function DetailPanel({
 
       {t.amountCents < 0 ? (
         <>
-          {section('Spending', categories.filter((c) => c.kind === 'expense'))}
-          {section('Money in', categories.filter((c) => c.kind === 'income'))}
+          {section('Spending', categories.filter((c) => c.kind === 'expense'), 'expense')}
+          {section('Money in', categories.filter((c) => c.kind === 'income'), 'income')}
         </>
       ) : (
         <>
-          {section('Money in', categories.filter((c) => c.kind === 'income'))}
-          {section('Spending (a refund or return)', categories.filter((c) => c.kind === 'expense'))}
+          {section('Money in', categories.filter((c) => c.kind === 'income'), 'income')}
+          {section('Spending (a refund or return)', categories.filter((c) => c.kind === 'expense'), 'expense')}
         </>
       )}
       {section('Moved between your accounts', categories.filter((c) => c.kind === 'transfer'))}
+      {newKind && <NewCategoryDialog initialKind={newKind} onCreate={create} onClose={() => setNewKind(null)} />}
       {message && (
         <p class="hint" role="status">
           {message}

@@ -95,6 +95,41 @@ h1 {
   letter-spacing: -0.5px;
 }
 
+.header-compact {
+  text-align: left;
+}
+
+.header-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.header-compact .logo {
+  font-size: 26px;
+}
+
+.header-compact h1 {
+  margin: 0;
+  font-size: 22px;
+  letter-spacing: -0.3px;
+}
+
+.header-actions {
+  margin-left: auto;
+}
+
+.header-compact .lock-button {
+  margin-top: 0;
+  white-space: nowrap;
+}
+
+@media (max-width: 480px) {
+  .header-compact h1 {
+    font-size: 19px;
+  }
+}
+
 .tagline {
   margin: 6px 0 0;
   color: var(--ink-soft);
@@ -679,7 +714,7 @@ h1 {
 .dashboard {
   max-width: 820px;
   margin: 0 auto;
-  padding: 32px 16px 48px;
+  padding: 14px 16px 48px;
   display: grid;
   gap: 18px;
 }
@@ -740,6 +775,38 @@ h1 {
 .moved-line:focus-visible {
   outline: 3px solid var(--sun);
   outline-offset: 2px;
+}
+
+.coverage-wrap {
+  position: relative;
+  margin-left: auto;
+}
+
+.coverage-badge.coverage-warn {
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  margin-left: 0;
+  background: var(--card);
+  border: 2px solid var(--clay);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.coverage-warn:hover,
+.coverage-warn:focus-visible {
+  background: var(--track);
+  outline: none;
+}
+
+.coverage-note.coverage-pop {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  z-index: 6;
+  width: min(360px, calc(100vw - 32px));
+  box-shadow: 3px 3px 0 var(--ink);
+  border-style: solid;
 }
 
 .coverage-badge {
@@ -1245,22 +1312,34 @@ h1 {
 
 .category-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 12px;
   align-items: center;
 }
 
-.category-row .category-chip {
-  justify-self: start;
+.category-row-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  min-width: 0;
+}
+
+.category-row-name .category-chip {
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
+.category-row-hidden .category-chip {
+  opacity: 0.8;
+}
+
 .category-actions {
   display: flex;
-  gap: 10px;
+  gap: 14px;
   align-items: center;
+  justify-content: flex-end;
 }
 
 .category-locked {
@@ -1375,13 +1454,70 @@ h1 {
   }
 }
 
-@media (max-width: 620px) {
-  .category-row {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-  .category-row .rule-meta:not(.category-locked) {
-    grid-column: 1;
-  }
+.small-button {
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  padding: 3px 12px;
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--ink);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.small-button:hover,
+.small-button:focus-visible {
+  background: var(--track);
+  outline: none;
+}
+
+.form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+.add-category .form-actions {
+  flex-basis: 100%;
+}
+
+/* "+ New category" in the transaction panel, and its dialog. */
+.category-button.category-new {
+  --tint: transparent;
+  --edge: var(--ink-soft);
+  border-style: dashed;
+  color: var(--ink);
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgb(20 26 44 / 45%);
+}
+
+.modal {
+  width: min(520px, 100%);
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+  background: var(--card);
+  border: var(--outline);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 18px 20px;
+  display: grid;
+  gap: 12px;
+}
+
+.modal h3 {
+  margin: 0;
+  font-size: 20px;
 }
 
 /* ---- Category rules ------------------------------------------------------ */
@@ -1392,6 +1528,17 @@ h1 {
   padding: 24px 16px 48px;
   display: grid;
   gap: 16px;
+}
+
+.rules-search input {
+  width: 100%;
+  max-width: 360px;
+  font: inherit;
+  padding: 8px 12px;
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--ink);
 }
 
 .rules-intro {

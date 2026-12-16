@@ -4,7 +4,7 @@
  * damaged or inconsistent data is reported, never silently used.
  */
 import { validateSplits } from '../domain/calculations';
-import { DEFAULT_CATEGORIES } from '../domain/categories';
+import { DEFAULT_CATEGORIES, retireBuiltInCategories } from '../domain/categories';
 import {
   SCHEMA_VERSION,
   type Account,
@@ -78,10 +78,25 @@ export function parseLedger(json: string): LedgerDocument {
  * - 2 → 3: only the version number changes. Version 2 has none of the
  *   household's own categories, icons or renamed/hidden built-ins yet, so
  *   every category is still exactly as the app set it up.
+ * - 3 → 4: Childcare & School, Kids & Family, Insurance and Taxes are no
+ *   longer built in (`retireBuiltInCategories`). One that nothing refers to
+ *   is removed; one with transactions, splits or rules becomes the
+ *   household's own category with the same id, name and visibility, so no
+ *   transaction moves, no total changes and every rule keeps working.
  */
 function migrateLedger(ledger: LedgerDocument): LedgerDocument {
   if (ledger.schemaVersion === SCHEMA_VERSION) return ledger;
-  return { ...ledger, schemaVersion: SCHEMA_VERSION };
+  let categories = ledger.categories;
+  if (ledger.schemaVersion < 4) {
+    const referenced = new Set<string>();
+    for (const t of ledger.transactions) {
+      referenced.add(t.classification.categoryId);
+      for (const split of t.splits ?? []) referenced.add(split.categoryId);
+    }
+    for (const rule of ledger.rules) if (rule.set.categoryId !== undefined) referenced.add(rule.set.categoryId);
+    categories = retireBuiltInCategories(ledger.categories, referenced);
+  }
+  return { ...ledger, categories, schemaVersion: SCHEMA_VERSION };
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {

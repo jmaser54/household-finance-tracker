@@ -118,3 +118,47 @@ test('a name and a note typed in quick succession are both kept', async ({ page 
   await row(page, 'Power company').click();
   await expect(panel(page).getByLabel('Note')).toHaveValue('Winter bill');
 });
+
+// Regression: with a transaction open, the side panel took focus back on every
+// redraw of the list (each keystroke, each save), so the search box lost focus
+// after one character. Typing here never clicks back into a field.
+test('the search keeps focus while typing, also with a transaction open, and clearing and filtering still work', async ({ page }) => {
+  await householdWith(page, ['checking-2026-03.pdf', 'card-2026-03.pdf']);
+  await page.getByRole('button', { name: 'All transactions' }).click();
+  const search = page.getByRole('searchbox', { name: 'Search' });
+
+  // With no transaction open.
+  await search.click();
+  await page.keyboard.type('coffee', { delay: 40 });
+  await expect(search).toHaveValue('coffee');
+  await expect(search).toBeFocused();
+  await expect(page.locator('.transaction-row')).toHaveCount(3);
+
+  // With one open: the same, and the panel stays open.
+  await page.keyboard.press('Control+A');
+  await page.keyboard.press('Backspace');
+  await expect(page.locator('.transaction-row')).toHaveCount(19);
+  await row(page, 'Example Pharmacy').click();
+  await search.click();
+  await page.keyboard.type('sample coffee', { delay: 40 });
+  await expect(search).toHaveValue('sample coffee');
+  await expect(search).toBeFocused();
+  await expect(page.locator('.transaction-row')).toHaveCount(3);
+  await expect(panel(page)).toBeVisible();
+
+  // Typing in the open transaction's name, which saves as it goes, keeps focus too.
+  await search.fill('');
+  await row(page, 'Example Pharmacy').click();
+  const name = panel(page).getByLabel('Name');
+  await name.click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' downtown', { delay: 40 });
+  await expect(name).toHaveValue('Example Pharmacy downtown');
+  await expect(name).toBeFocused();
+
+  // Clearing, then filtering by category, still work.
+  await search.fill('');
+  await expect(page.locator('.transaction-row')).toHaveCount(19);
+  await page.getByRole('combobox', { name: 'Category' }).selectOption({ label: 'Health' });
+  await expect(page.locator('.transaction-row')).toHaveCount(1);
+});

@@ -5,7 +5,7 @@
  * of transactions behind it.
  */
 import type { ComponentChildren } from 'preact';
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { IsoMonth } from '../domain/dates';
 import { formatRounded } from '../domain/money';
 import type { Category, Id } from '../domain/types';
@@ -86,11 +86,15 @@ export function Dashboard({
         if (files.length) onStatements(files);
       }}
     >
-      <Header>
+      <Header
+        compact
+        actions={
+          <button type="button" class="lock-button" onClick={onLock}>
+            <span aria-hidden="true">🔒</span> Lock
+          </button>
+        }
+      >
         {notices}
-        <button type="button" class="lock-button" onClick={onLock}>
-          <span aria-hidden="true">🔒</span> Lock
-        </button>
       </Header>
 
       <nav class="month-bar" aria-label="Choose a month">
@@ -122,29 +126,29 @@ export function Dashboard({
         >
           ›
         </button>
-        <span class={`coverage-badge${coverage.complete ? ' coverage-complete' : ''}`} data-testid="coverage-badge">
-          {coverage.complete ? '✓ Complete month' : 'Not a complete month'}
-        </span>
+        {coverage.complete ? (
+          <span class="coverage-badge coverage-complete" data-testid="coverage-badge">
+            ✓ Complete month
+          </span>
+        ) : (
+          <CoverageWarning key={month}>
+            {coverage.accountIds.length === 0 ? (
+              <p>No statement covers {name} yet, so these totals only include what's been added.</p>
+            ) : (
+              <>
+                <p>Some days of {name} aren't covered by a statement yet, so these totals may be missing transactions.</p>
+                <ul>
+                  {coverage.gaps.map((gap) => (
+                    <li key={gap.accountId}>
+                      {accountName(gap.accountId)}: {gap.missing.map(rangeLabel).join(', ')}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </CoverageWarning>
+        )}
       </nav>
-
-      {!coverage.complete && (
-        <section class="coverage-note" aria-label="Why this month isn't complete">
-          {coverage.accountIds.length === 0 ? (
-            <p>No statement covers {name} yet, so these totals only include what's been added.</p>
-          ) : (
-            <>
-              <p>Some days of {name} aren't covered by a statement yet, so these totals may be missing transactions.</p>
-              <ul>
-                {coverage.gaps.map((gap) => (
-                  <li key={gap.accountId}>
-                    {accountName(gap.accountId)}: {gap.missing.map(rangeLabel).join(', ')}
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-        </section>
-      )}
 
       <section class="month-score" aria-label={`${monthLabel(month)} at a glance`}>
         <div class="score-tile score-in">
@@ -249,6 +253,48 @@ export function Dashboard({
       </footer>
       {showBackups && <BackupCard {...backups} />}
     </main>
+  );
+}
+
+/**
+ * "Not a complete month": a small badge by the month that opens, on request,
+ * why (which accounts are missing which days). It starts closed for each month.
+ */
+function CoverageWarning({ children }: { children: ComponentChildren }) {
+  const [open, setOpen] = useState(false);
+  const wrap = useRef<HTMLSpanElement>(null);
+  // Before the first paint, so Escape or a click elsewhere closes it at once.
+  useLayoutEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    const onPointer = (e: PointerEvent) => {
+      if (wrap.current && !wrap.current.contains(e.target as Node)) setOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('pointerdown', onPointer);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('pointerdown', onPointer);
+    };
+  }, [open]);
+  return (
+    <span class="coverage-wrap" ref={wrap}>
+      <button
+        type="button"
+        class="coverage-badge coverage-warn"
+        data-testid="coverage-badge"
+        aria-expanded={open}
+        aria-controls="coverage-details"
+        onClick={() => setOpen(!open)}
+      >
+        <span aria-hidden="true">⚠️</span> Not a complete month
+      </button>
+      {open && (
+        <section id="coverage-details" class="coverage-note coverage-pop" aria-label="Why this month isn't complete">
+          {children}
+        </section>
+      )}
+    </span>
   );
 }
 

@@ -2,7 +2,7 @@
 
 **Status:** Canonical, living source of truth for product, privacy, security, and financial-correctness requirements.
 **Supersedes:** `docs/reference/household-finance-product-and-security-principles.md`, kept for history only. Do not edit it or develop against it.
-**Last reviewed:** 2026-12-16 (v2.16: the household's own categories and icons; data schema version 3)
+**Last reviewed:** 2026-12-16 (v2.17: four built-in categories retired; new categories from the pickers; data schema version 4)
 
 ## How to use this document
 
@@ -259,11 +259,11 @@ These are the contract for every calculation. Each is covered by automated tests
   - *Money in:* Paychecks, Gifts, Refunds, Interest, Other Income.
   - *Uncategorized* (spending and money in) for anything the app can't classify with confidence: it is "ready to sort".
   - *Moved between your accounts* (between our accounts, credit card payments) stays separate and is excluded from spending and income.
-- **Category ids never change.** Renaming changes display names only, so transactions, rules and backups keep working. Categories not in the list (Childcare & School, Kids & Family, Insurance, Personal Care, Taxes, and the former subcategories) are hidden from pickers, not removed: their ids stay valid, anything in them keeps counting, and they can be shown again. Subcategories count under their parent (Rent & Mortgage under Home, Utilities under Bills & Utilities).
+- **Category ids never change.** Renaming changes display names only, so transactions, rules and backups keep working. Personal Care and the former subcategories are hidden from pickers, not removed: their ids stay valid, anything in them keeps counting, and Personal Care can be shown again. **Childcare & School, Kids & Family, Insurance and Taxes are no longer built in** (v2.17, by the household's choice: they add their own if needed). Nothing guessed into them. On upgrade, one that nothing refers to is removed; one with any transaction, split or rule (deleted rules included) is kept with its id, name, visibility and an icon, as the household's own category, so no transaction moves, no total changes and every rule keeps sorting into it. They are never added back. Subcategories count under their parent (Rent & Mortgage under Home, Utilities under Bills & Utilities).
 - **The household's own categories** (under *Categories*, from the dashboard footer):
-  - **Adding:** a name and a type, Spending or Money in, are both required. Names are unique within a type (ignoring capitals and extra spaces, hidden categories included). New kinds of "moved between your accounts" can't be added. A new category starts empty: nothing already sorted moves into it.
+  - **Adding** works on the Categories screen and, in a small dialog, from "+ New category" in the transaction panel's Spending and Money in sections. The dialog keeps the transaction open and, once the category exists, chooses it for that transaction exactly as clicking its button would (with "also" as ticked). A problem keeps the dialog open with what was typed. Both places use the same `addCategory`. Needs a name and a type, Spending or Money in, are both required. Names are unique within a type (ignoring capitals and extra spaces, hidden categories included). New kinds of "moved between your accounts" can't be added. A new category starts empty: nothing already sorted moves into it.
   - **Renaming** any category except the protected ones changes its display name only. Everything refers to categories by id, so the new name shows everywhere at once.
-  - **Hiding** takes a category out of the pickers only. Whatever is in it stays there and keeps counting in every total, it stays findable in the list's category filter, and it can be shown again (built-in hidden ones such as Childcare & School too). Rules into a hidden category keep working, because that is an explicit choice; built-in first guesses never sort into a hidden category, so those transactions wait to be sorted.
+  - **Hiding** takes a category out of the pickers only. Whatever is in it stays there and keeps counting in every total, it stays findable in the list's category filter, and it can be shown again (the built-in hidden Personal Care too). Rules into a hidden category keep working, because that is an explicit choice; built-in first guesses never sort into a hidden category, so those transactions wait to be sorted.
   - **Deleting** is only possible for one of the household's own categories that nothing has ever used: no transaction, split or rule, deleted rules included. Anything with history can only be hidden. Built-in categories are never deleted.
   - **Protected:** Uncategorized (both), Between your accounts and Credit card payment can't be renamed, hidden, given an icon or deleted, and neither can the subcategories that count under a parent.
   - **Kinds stay apart.** A category's type decides how it counts (§10): purchases and refunds in a Spending category, income in a Money in category, moves between accounts never counted. Nothing about this changes when a category is renamed or hidden.
@@ -330,7 +330,7 @@ These are the contract for every calculation. Each is covered by automated tests
 1. An account is judged only within its own statement history, from its first statement's start to its last statement's end. Months outside it are unaffected by that account.
 2. A partial first or last calendar month of an account's history is not complete.
 3. Within the history, the account's statements together must cover every day of the month; any gap makes it incomplete.
-4. A month is complete when at least one account's history reaches into it and every such account covers all of it. An incomplete month says so and names each account and its missing days.
+4. A month is complete when at least one account's history reaches into it and every such account covers all of it. An incomplete month says so with a small badge by the month; activating it shows each account and its missing days.
 
 **Comparisons** (secondary, under the scoreboard): total spending against the previous month and against the same month last year. Each is shown only when both months are complete **and** were covered by exactly the same set of accounts; otherwise it is left out. Implemented in `src/domain/coverage.ts` and `src/dashboard/month.ts`.
 
@@ -523,6 +523,13 @@ These remain after mitigation. The app's help text must describe them honestly.
 | D6 | Updates | Manual: install a newer build. Any update check needs approval (§3.1). |
 
 ## Change log
+
+- **2026-12-16, v2.17.** Category and dashboard polish. Security requirements and §10 rules are unchanged; totals still come only from `summarize()`.
+  - Childcare & School, Kids & Family, Insurance and Taxes are no longer built in (§11). Data schema version 4: on upgrade, an unused one is removed and a used one becomes the household's own category, keeping every transaction, total and rule. An older app refuses version 4 data instead of adding them back.
+  - "+ New category" in the transaction panel opens a dialog that adds the category and chooses it for that transaction.
+  - Category rules can be searched by the name they match.
+  - The dashboard header is one slim row, and "Not a complete month" is a small badge whose details open on request (§13, rule 4 unchanged).
+  - Fixed: with a transaction open, the search box (or the panel's own fields) lost focus after one character, because the panel took focus back on every redraw.
 
 - **2026-12-16, v2.16.** The household's own categories and icons. Security requirements and §10 rules are unchanged; totals still come only from `summarize()`.
   - *Categories* screen (from the dashboard footer): add Spending or Money in categories, rename, choose an icon from a small built-in emoji list, hide and show again, and delete only what was never used (§11). Uncategorized and moves between accounts are locked.

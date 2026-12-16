@@ -14,6 +14,7 @@ import {
   editRule,
   previewBringInLine,
   previewSendBack,
+  ruleMatches,
   ruleUsage,
   sendBack,
   unknownRuleTransactions,
@@ -53,6 +54,8 @@ export function RulesScreen({
   onLock: () => void;
 }) {
   const [selectedId, setSelectedId] = useState<Id | null>(null);
+  // Kept here, so it's still there after opening a rule and coming back.
+  const [query, setQuery] = useState('');
   const unknown = useMemo(() => unknownRuleTransactions(ledger), [ledger]);
   const selected = ledger.rules.find((r) => r.id === selectedId);
   // Open at the top, and again when going between the list and one rule.
@@ -90,16 +93,30 @@ export function RulesScreen({
       {selected ? (
         <RuleDetail key={selected.id} ledger={ledger} rule={selected} onChange={onChange} onBack={() => setSelectedId(null)} />
       ) : (
-        <RuleList ledger={ledger} onOpen={setSelectedId} />
+        <RuleList ledger={ledger} query={query} onQuery={setQuery} onOpen={setSelectedId} />
       )}
     </main>
   );
 }
 
-function RuleList({ ledger, onOpen }: { ledger: LedgerDocument; onOpen: (id: Id) => void }) {
-  const active = activeRules(ledger);
+function RuleList({
+  ledger,
+  query,
+  onQuery,
+  onOpen,
+}: {
+  ledger: LedgerDocument;
+  query: string;
+  onQuery: (query: string) => void;
+  onOpen: (id: Id) => void;
+}) {
+  const allActive = activeRules(ledger);
   // Deleted rules are listed only while past transactions still trace back to them.
-  const deleted = ledger.rules.filter((r) => r.deletedAt && ruleUsage(ledger, r.id).sorted.length > 0);
+  const allDeleted = ledger.rules.filter((r) => r.deletedAt && ruleUsage(ledger, r.id).sorted.length > 0);
+  // Searching only narrows what's listed; it never changes a rule.
+  const active = allActive.filter((r) => ruleMatches(r, query));
+  const deleted = allDeleted.filter((r) => ruleMatches(r, query));
+  const searching = query.trim() !== '';
   const row = (rule: CategorizationRule) => {
     const usage = ruleUsage(ledger, rule.id);
     return (
@@ -121,10 +138,31 @@ function RuleList({ ledger, onOpen }: { ledger: LedgerDocument; onOpen: (id: Id)
 
   return (
     <>
+      {allActive.length + allDeleted.length > 0 && (
+        <label class="rules-search">
+          <span class="visually-hidden">Search rules</span>
+          <input
+            type="search"
+            aria-label="Search rules"
+            placeholder="Search rules by name"
+            value={query}
+            onInput={(e) => onQuery(e.currentTarget.value)}
+          />
+        </label>
+      )}
       <section class="rules-card" aria-labelledby="rules-heading">
-        <h3 id="rules-heading">Rules in use ({active.length})</h3>
-        {active.length === 0 ? (
+        <h3 id="rules-heading">
+          Rules in use ({searching ? `${active.length} of ${allActive.length}` : active.length})
+        </h3>
+        {allActive.length === 0 ? (
           <p class="hint">No rules yet. They appear here when you tick “Also use my choice…” while sorting.</p>
+        ) : active.length === 0 ? (
+          <p class="hint" role="status">
+            No rules match “{query.trim()}”.{' '}
+            <button type="button" class="link-button" onClick={() => onQuery('')}>
+              Clear search
+            </button>
+          </p>
         ) : (
           <ul class="rules-list">{active.map(row)}</ul>
         )}

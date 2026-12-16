@@ -6,8 +6,8 @@
  * shown but locked.
  */
 import { useEffect, useMemo, useState } from 'preact/hooks';
-import { CATEGORY_ICONS, DEFAULT_ICON, iconEntry } from '../domain/icons';
 import type { Category, Id } from '../domain/types';
+import { newId } from '../import/ids';
 import {
   addCategory,
   categoryUse,
@@ -17,27 +17,11 @@ import {
   renameCategory,
   setCategoryHidden,
   setCategoryIcon,
-  type CategoryProblem,
-  type OwnKind,
 } from '../review/categories';
-import { newId } from '../import/ids';
 import type { LedgerDocument } from '../storage/ledger';
-import { lookFor, usualLook, type Look } from './categoryLook';
+import { lookFor, usualLook } from './categoryLook';
+import { CATEGORY_PROBLEM as PROBLEM, CategoryForm, IconPicker } from './NewCategory';
 import type { SaveState } from './saveQueue';
-
-const PROBLEM: Record<CategoryProblem, string> = {
-  not_found: "This category couldn't be found.",
-  system: "This category is part of how the app works, so it can't be changed.",
-  folded: "This category is counted as part of another one, so it can't be changed on its own.",
-  empty_name: 'Type a name.',
-  too_long: `Keep the name to ${MAX_NAME_LENGTH} characters or fewer.`,
-  same_name: 'There’s already a category with that name. Choose a different name.',
-  same_name_hidden: 'A hidden category already has that name. You can show it again under “Hidden”.',
-  unknown_icon: 'Choose one of the icons shown.',
-  unchanged: 'Nothing has changed yet.',
-  built_in: 'Built-in categories can be hidden, but not deleted.',
-  has_history: 'This category has been used, so it can’t be deleted. You can hide it instead.',
-};
 
 const KIND_LABEL: Record<Category['kind'], string> = {
   expense: 'Spending',
@@ -125,7 +109,20 @@ export function CategoriesScreen({
         </p>
       )}
 
-      <AddCategory ledger={ledger} onAdded={(next, category) => done(next, `Added ${category.name}.`)} />
+      <section class="rules-card" aria-labelledby="add-category-heading">
+        <h3 id="add-category-heading">Add a category</h3>
+        <CategoryForm
+          id="add-category"
+          submitLabel="Add category"
+          onCreate={(input) => {
+            const result = addCategory(ledger, input, newId);
+            if ('problem' in result) return result.problem;
+            done(result.ledger, `Added ${result.category.name}.`);
+            return null;
+          }}
+        />
+        <p class="hint">A new category starts empty. Nothing already sorted moves into it.</p>
+      </section>
 
       {(['expense', 'income'] as const).map((kind) => (
         <section key={kind} class="rules-card" aria-labelledby={`categories-${kind}`}>
@@ -142,82 +139,15 @@ export function CategoriesScreen({
 
       <section class="rules-card rules-deleted" aria-labelledby="categories-hidden">
         <h3 id="categories-hidden">Hidden ({hidden.length})</h3>
-        {hidden.length === 0 ? (
-          <p class="hint">Nothing is hidden. Categories you hide are listed here so you can show them again.</p>
-        ) : (
-          <>
-            <p class="hint">
-              Not offered when you choose a category. Anything already in them stays there and still counts in your totals.
-            </p>
-            <ul class="rules-list category-list">{hidden.map(row)}</ul>
-          </>
-        )}
+        <p class="hint">
+          {hidden.length === 0
+            ? 'Nothing is hidden. Categories you hide are listed here so you can show them again.'
+            : 'Not offered when you choose a category. What’s already in them stays there and still counts in your totals.'}
+        </p>
+        {hidden.length > 0 && <ul class="rules-list category-list">{hidden.map(row)}</ul>}
       </section>
     </main>
   );
-}
-
-function AddCategory({ ledger, onAdded }: { ledger: LedgerDocument; onAdded: (ledger: LedgerDocument, category: Category) => void }) {
-  const [name, setName] = useState('');
-  const [kind, setKind] = useState<OwnKind | ''>('');
-  const [icon, setIcon] = useState<string | undefined>(undefined);
-  const [problem, setProblem] = useState<string | null>(null);
-
-  const add = (e: Event) => {
-    e.preventDefault();
-    if (!kind) {
-      setProblem(name.trim() ? 'Choose Spending or Money in.' : 'Type a name, and choose Spending or Money in.');
-      return;
-    }
-    const result = addCategory(ledger, { name, kind, ...(icon !== undefined ? { icon } : {}) }, newId);
-    if ('problem' in result) {
-      setProblem(PROBLEM[result.problem]);
-      return;
-    }
-    setName('');
-    setKind('');
-    setIcon(undefined);
-    setProblem(null);
-    onAdded(result.ledger, result.category);
-  };
-
-  const usual = kind ? usualIcon(DEFAULT_ICON[kind]) : usualIcon(DEFAULT_ICON.expense);
-  return (
-    <section class="rules-card" aria-labelledby="add-category-heading">
-      <h3 id="add-category-heading">Add a category</h3>
-      <form class="add-category" onSubmit={add}>
-        <label class="detail-field">
-          Name
-          <input value={name} maxLength={MAX_NAME_LENGTH + 10} onInput={(e) => setName(e.currentTarget.value)} />
-        </label>
-        <fieldset class="kind-choice">
-          <legend>Type</legend>
-          <label>
-            <input type="radio" name="new-kind" checked={kind === 'expense'} onChange={() => setKind('expense')} /> Spending
-          </label>
-          <label>
-            <input type="radio" name="new-kind" checked={kind === 'income'} onChange={() => setKind('income')} /> Money in
-          </label>
-        </fieldset>
-        <IconPicker value={icon} usual={usual} onPick={setIcon} />
-        {problem && (
-          <p class="warning" role="alert">
-            {problem}
-          </p>
-        )}
-        <div>
-          <button type="submit" class="primary-button">
-            Add category
-          </button>
-        </div>
-      </form>
-      <p class="hint">A new category starts empty. Nothing already sorted moves into it.</p>
-    </section>
-  );
-}
-
-function usualIcon(icon: string): Look {
-  return { icon, hue: iconEntry(icon)?.hue ?? 40 };
 }
 
 function CategoryRow({
@@ -241,47 +171,47 @@ function CategoryRow({
   const manageable = isManageable(category);
   return (
     <li data-category={category.name}>
-      <div class="category-row">
-        <span class="category-chip" style={{ '--hue': String(look.hue) }}>
-          <span aria-hidden="true">{look.icon}</span> {category.name}
+      <div class={`category-row${category.hidden ? ' category-row-hidden' : ''}`}>
+        <span class="category-row-name">
+          <span class="category-chip" style={{ '--hue': String(look.hue) }}>
+            <span aria-hidden="true">{look.icon}</span> {category.name}
+          </span>
+          <span class="rule-meta">
+            {plural(count, 'transaction')}
+            {!category.builtIn && ' · yours'}
+          </span>
         </span>
-        <span class="rule-meta">
-          {plural(count, 'transaction')}
-          {!category.builtIn && ' · yours'}
-        </span>
-        {manageable ? (
-          category.hidden ? (
-            <span class="category-actions">
-              <button
-                type="button"
-                class="secondary-button"
-                onClick={() => {
-                  const result = setCategoryHidden(ledger, category.id, false);
-                  if ('problem' in result) {
-                    onProblem(
-                      result.problem === 'same_name'
-                        ? `${category.name} can’t be shown again while another category has the same name. Rename one of them first.`
-                        : PROBLEM[result.problem],
-                    );
-                  } else onDone(result.ledger, `${category.name} is shown again.`);
-                }}
-              >
-                Show again
-              </button>
+        <span class="category-actions">
+          {!manageable ? (
+            <span class="rule-meta category-locked">
+              <span aria-hidden="true">🔒</span> Always available
+            </span>
+          ) : (
+            <>
+              {category.hidden && (
+                <button
+                  type="button"
+                  class="small-button"
+                  onClick={() => {
+                    const result = setCategoryHidden(ledger, category.id, false);
+                    if ('problem' in result) {
+                      onProblem(
+                        result.problem === 'same_name'
+                          ? `${category.name} can’t be shown again while another category has the same name. Rename one of them first.`
+                          : PROBLEM[result.problem],
+                      );
+                    } else onDone(result.ledger, `${category.name} is shown again.`);
+                  }}
+                >
+                  Show again
+                </button>
+              )}
               <button type="button" class="link-button" aria-expanded={editing} onClick={() => onEdit(!editing)}>
                 {editing ? 'Close' : 'Change'}
               </button>
-            </span>
-          ) : (
-            <button type="button" class="link-button" aria-expanded={editing} onClick={() => onEdit(!editing)}>
-              {editing ? 'Close' : 'Change'}
-            </button>
-          )
-        ) : (
-          <span class="rule-meta category-locked">
-            <span aria-hidden="true">🔒</span> Always available
-          </span>
-        )}
+            </>
+          )}
+        </span>
       </div>
       {editing && manageable && <CategoryEditor ledger={ledger} category={category} count={count} onDone={onDone} />}
     </li>
@@ -363,58 +293,6 @@ function CategoryEditor({
             Delete {category.name}
           </button>
           <p class="hint">Nothing has used it yet, so it can be deleted.</p>
-        </div>
-      )}
-    </div>
-  );
-}
-
-/** A compact icon chooser: the current icon, and the app's small icon list on request. */
-function IconPicker({ value, usual, onPick }: { value: string | undefined; usual: Look; onPick: (icon: string | undefined) => void }) {
-  const [open, setOpen] = useState(false);
-  const current = iconEntry(value) ?? usual;
-  const pick = (icon: string | undefined) => {
-    onPick(icon);
-    setOpen(false);
-  };
-  return (
-    <div class="icon-picker">
-      <span class="icon-picker-current">
-        Icon{' '}
-        <span class="category-chip" style={{ '--hue': String(current.hue) }} aria-hidden="true">
-          {current.icon}
-        </span>
-        <button type="button" class="link-button" aria-expanded={open} onClick={() => setOpen(!open)}>
-          {open ? 'Close' : 'Choose icon'}
-        </button>
-      </span>
-      {open && (
-        <div class="icon-grid" role="group" aria-label="Icons">
-          <button
-            type="button"
-            class={`icon-option${value === undefined ? ' active' : ''}`}
-            style={{ '--hue': String(usual.hue) }}
-            aria-pressed={value === undefined}
-            aria-label="Usual icon"
-            title="Usual icon"
-            onClick={() => pick(undefined)}
-          >
-            {usual.icon}
-          </button>
-          {CATEGORY_ICONS.filter((entry) => entry.icon !== usual.icon).map((entry) => (
-            <button
-              type="button"
-              key={entry.icon}
-              class={`icon-option${value === entry.icon ? ' active' : ''}`}
-              style={{ '--hue': String(entry.hue) }}
-              aria-pressed={value === entry.icon}
-              aria-label={entry.label}
-              title={entry.label}
-              onClick={() => pick(entry.icon)}
-            >
-              {entry.icon}
-            </button>
-          ))}
         </div>
       )}
     </div>
