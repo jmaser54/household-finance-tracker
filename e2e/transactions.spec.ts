@@ -135,7 +135,7 @@ test('the search keeps focus while typing, also with a transaction open, and cle
   await expect(page.locator('.transaction-row')).toHaveCount(3);
 
   // With one open: the same, and the panel stays open.
-  await page.keyboard.press('Control+A');
+  await page.keyboard.press('ControlOrMeta+A');
   await page.keyboard.press('Backspace');
   await expect(page.locator('.transaction-row')).toHaveCount(19);
   await row(page, 'Example Pharmacy').click();
