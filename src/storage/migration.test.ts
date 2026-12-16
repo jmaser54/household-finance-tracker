@@ -4,7 +4,8 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_CATEGORIES } from '../domain/categories';
 import { SCHEMA_VERSION, type Transaction } from '../domain/types';
-import { ruleFor, upgradeLedger } from '../review/edits';
+import { ruleFor, setCategory, upgradeLedger } from '../review/edits';
+import { addCategory, renameCategory, setCategoryHidden, setCategoryIcon } from '../review/categories';
 import { activeRules, ruleUsage, unknownRuleTransactions } from '../review/rules';
 import { confirmRestore, makeBackup, openBackup, openHousehold, saveHousehold } from './household';
 import { parseLedger, serializeLedger } from './ledger';
@@ -116,10 +117,77 @@ describe('opening data saved by version 1', () => {
     expect(restored.rules).toEqual(V1.rules);
   });
 
-  it('is saved as version 2 afterwards, which version 1 of the app refuses rather than misreads', () => {
+  it('is saved as the current version afterwards, which version 1 of the app refuses rather than misreads', () => {
     const saved = JSON.parse(serializeLedger(parseLedger(V1_JSON))) as { schemaVersion: number };
-    expect(saved.schemaVersion).toBe(2);
+    expect(saved.schemaVersion).toBe(3);
     // Version 1 of the app refused anything newer than 1 ("saved by a newer version").
     expect(saved.schemaVersion > 1).toBe(true);
   });
 });
+
+/** Version 2: as version 1, plus a deleted rule. No categories of the household's own yet. */
+const V2 = {
+  ...V1,
+  schemaVersion: 2,
+  rules: [
+    ...V1.rules,
+    {
+      id: 'rule-2', match: { field: 'merchant', mode: 'equals', text: 'Example Outfitters', direction: 'out' }, set: { categoryId: 'exp.shopping' },
+      origin: 'user_correction', createdAt: '2026-04-01T11:00:00.000Z', updatedAt: '2026-04-02T11:00:00.000Z', deletedAt: '2026-04-03T11:00:00.000Z',
+    },
+  ],
+};
+
+describe('opening data saved by version 2', () => {
+  it('keeps everything; only the version number changes, and the on-open upgrade changes no category', () => {
+    const opened = parseLedger(JSON.stringify(V2));
+    expect(opened.schemaVersion).toBe(SCHEMA_VERSION);
+    expect({ ...opened, schemaVersion: 2 }).toEqual(V2);
+    const upgraded = upgradeLedger(opened);
+    expect(upgraded.categories).toEqual(V2.categories);
+    expect(upgraded.transactions).toEqual(V2.transactions);
+  });
+
+  it("keeps the household's own categories, icons and renamed or hidden built-ins through saves, restarts, app updates and a backup restore", async () => {
+    let ledger = parseLedger(JSON.stringify(V2));
+    const own = ok(addCategory(ledger, { name: 'Childcare', kind: 'expense', icon: '🧒' }, () => 'cc'));
+    ledger = own.ledger;
+    ledger = setCategory(ledger, 't-user', own.category.id, { now: new Date('2026-12-16T10:00:00Z'), newId: () => 'r', alsoOthers: false }).ledger;
+    ledger = ok(renameCategory(ledger, 'exp.dining', 'Restaurants')).ledger;
+    ledger = ok(setCategoryHidden(ledger, 'exp.travel', true)).ledger;
+    ledger = ok(setCategoryHidden(ledger, 'exp.kids', false)).ledger;
+    ledger = ok(setCategoryIcon(ledger, 'exp.groceries', '🍼')).ledger;
+
+    const vault = memoryBackend();
+    await vault.create(PASS, serializeLedger(ledger));
+    await vault.lock();
+    const reopened = upgradeLedger((await openHousehold(vault, PASS)).ledger);
+    expect(reopened).toEqual(ledger);
+    const get = (id: string) => reopened.categories.find((c) => c.id === id);
+    expect(get('own.cc')).toMatchObject({ name: 'Childcare', kind: 'expense', icon: '🧒', builtIn: false });
+    expect(get('exp.dining')?.name).toBe('Restaurants');
+    expect(get('exp.travel')?.hidden).toBe(true);
+    expect(get('exp.kids')?.hidden).toBeUndefined();
+    expect(get('exp.groceries')?.icon).toBe('🍼');
+    expect(reopened.transactions.find((x) => x.id === 't-user')?.classification.categoryId).toBe('own.cc');
+
+    const backedUp = await makeBackup(vault, reopened, new Date('2026-12-16T10:00:00Z'));
+    await openBackup(vault, PASS);
+    const restored = upgradeLedger((await confirmRestore(vault, parseLedger(serializeLedger(backedUp)))).ledger);
+    expect(restored.categories).toEqual(reopened.categories);
+    expect(restored.transactions).toEqual(reopened.transactions);
+    expect(restored.rules).toEqual(reopened.rules);
+  });
+
+  it('is saved as version 3, which version 2 of the app refuses rather than resetting the household\'s categories', () => {
+    const saved = JSON.parse(serializeLedger(parseLedger(JSON.stringify(V2)))) as { schemaVersion: number };
+    expect(saved.schemaVersion).toBe(3);
+    // Version 2 of the app refused anything newer than 2 ("saved by a newer version").
+    expect(saved.schemaVersion > 2).toBe(true);
+  });
+});
+
+function ok<T>(result: T): Exclude<T, { problem: unknown }> {
+  if (typeof result === 'object' && result !== null && 'problem' in result) throw new Error(String(result.problem));
+  return result as Exclude<T, { problem: unknown }>;
+}

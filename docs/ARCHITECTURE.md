@@ -203,7 +203,7 @@ A crash at any step leaves a readable `ledger.age`, old or new. This is tested b
 - **The real save and open panels can't be clicked in CI.** The CI-only smoke build uses a fixed file in the container in their place. The panels themselves are first exercised on your Mac.
 - Time Machine also copies the encrypted data file. That is a bonus, not the backup plan.
 
-## 8. Data model (schema v2)
+## 8. Data model (schema v3)
 
 The types live in `src/domain/types.ts` and the taxonomy in `src/domain/categories.ts`.
 
@@ -211,13 +211,14 @@ The types live in `src/domain/types.ts` and the taxonomy in `src/domain/categori
   - accounts (with only the last four digits);
   - statements (period, balances, PDF SHA-256, validation results);
   - transactions (signed integer cents, an immutable original description, an editable merchant, kind, classification with confidence and reasons, optional splits, transfer and refund links);
-  - categories;
+  - categories (`Category`: id, name, kind, optional parent, `builtIn`, `hidden`; since v3 an optional `icon` from `src/domain/icons.ts` and, on built-ins, `setByHousehold` marking a name or visibility the household chose; the household's own have `own.<random id>` ids);
   - rules (`CategorizationRule`: match on a name, case-insensitive, and direction; the category to set; `createdAt`, and since v2 `updatedAt` and `deletedAt`);
   - settings.
 - **Rule attribution:** a transaction sorted by a rule has `classification.source = 'rule'` and `classification.ruleId`. Choosing or confirming a category by hand sets `source = 'user'` (a confirmed one may keep its `ruleId`, but it is the person's). A deleted rule is kept so these links stay valid.
 - **Sign convention:** negative means money out or debt up; positive means money in or debt down.
 - **Recognition rules** are implemented in `src/domain/calculations.ts` (*done*).
-- The saved file wraps these records with a schema version. Migrations are pure TypeScript functions in `parseLedger` (`src/storage/ledger.ts`), each with a test. **1 → 2** changes only the version number (`src/storage/migration.test.ts` opens a synthetic version 1 household). A file newer than the app is refused, so an older app never misreads deleted rules.
+- The saved file wraps these records with a schema version. Migrations are pure TypeScript functions in `parseLedger` (`src/storage/ledger.ts`), each with a test. **1 → 2** and **2 → 3** change only the version number (`src/storage/migration.test.ts` opens synthetic version 1 and version 2 households, and checks the household's own categories, icons and renamed or hidden built-ins survive saving, reopening, the on-open refresh and a backup restore). A file newer than the app is refused, so an older app never misreads deleted rules or resets the household's categories.
+- **On open,** `refreshBuiltInCategories` brings built-in categories up to date (names, grouping, new ones) but keeps what `setByHousehold` marks and any chosen icon; the household's own categories are untouched. Pickers list the household's own categories after the built-in ones of the same type, before Uncategorized.
 
 ## 9. Import pipeline (*done*, Phase D)
 
@@ -329,6 +330,13 @@ The types live in `src/domain/types.ts` and the taxonomy in `src/domain/categori
 - **Screen** (`src/ui/Rules.tsx`, from the dashboard footer): rules in use, each with its name, direction, category and how many past transactions it sorted (and how many are no longer in its category); deleted rules that still have sorted transactions. One rule shows what it does, an edit form with a plain explanation of the effect before saving, delete with a confirmation, the past transactions it sorted with checkboxes, and the ones the person has since set or confirmed (read-only).
 - **Logic** (`src/review/rules.ts`, pure): `activeRules`, `ruleUsage` (sorted / differs / yours), `unknownRuleTransactions`, `editRule` (refuses an empty name, an unknown category, or a name another rule already matches; no transaction changes), `deleteRule` (sets `deletedAt`; no transaction changes), `previewBringInLine` / `bringInLine` and `previewSendBack` / `sendBack` (only transactions with `source = 'rule'` and that `ruleId`; sending back sets Uncategorized by direction, `source = 'default'`, no `ruleId`).
 - `ruleFor` (imports) and "also" ignore deleted rules; "also" after a deletion makes a new rule.
+
+## 9d. Categories (*done*)
+
+- **Screen** (`src/ui/Categories.tsx`, from the dashboard footer): add (name, Spending or Money in, optional icon); Spending, Money in and moves between accounts, each category with its icon and how many transactions are in it; *Change* opens rename, icon, hide, and delete for an unused one of the household's own; Hidden lists hidden categories with *Show again*. Protected ones show "Always available".
+- **Logic** (`src/review/categories.ts`, pure): `addCategory`, `renameCategory`, `setCategoryHidden`, `setCategoryIcon`, `deleteCategory`, `categoryUse`, `isManageable`, `SYSTEM_CATEGORY_IDS`. None of them changes a transaction or rule.
+- **Look** (`src/ui/categoryLook.ts`): `lookFor(category)` takes a chosen icon first, then the built-in look, then a default for the type.
+- **Imports** (`src/import/plan.ts`, and the on-open re-guess in `upgradeLedger`): a built-in first guess into a hidden category becomes Uncategorized, ready to sort. Rules still apply.
 
 ## 9b. The month dashboard (*done*, phase 2)
 

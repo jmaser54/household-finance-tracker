@@ -12,6 +12,7 @@ import { Dashboard } from './Dashboard';
 import { Landing } from './Landing';
 import { messageFor } from './messages';
 import { createSaveQueue, type SaveState } from './saveQueue';
+import { CategoriesScreen } from './Categories';
 import { RulesScreen } from './Rules';
 import { NO_FILTERS, TransactionsScreen, type Filters } from './Transactions';
 import { useIdleLock } from './useIdleLock';
@@ -29,6 +30,8 @@ type Ready = {
   transactions?: { filters: Filters };
   /** Set while the category rules are open. */
   rules?: true;
+  /** Set while the categories are open. */
+  categories?: true;
 };
 
 /** Loads pdf.js (a separate bundled chunk) only when statements are added. */
@@ -197,7 +200,7 @@ export function App({ backend: provided }: { backend?: VaultBackend }) {
       const onHome = () =>
         setScreen((current) => {
           if (current.name !== 'ready') return current;
-          const { transactions: _list, rules: _rules, ...home } = current;
+          const { transactions: _list, rules: _rules, categories: _categories, ...home } = current;
           return home;
         });
       if (screen.transactions) {
@@ -214,6 +217,9 @@ export function App({ backend: provided }: { backend?: VaultBackend }) {
       }
       if (screen.rules) {
         return <RulesScreen ledger={screen.ledger} saveState={saveState} onChange={onChange} onHome={onHome} onLock={lock} />;
+      }
+      if (screen.categories) {
+        return <CategoriesScreen ledger={screen.ledger} saveState={saveState} onChange={onChange} onHome={onHome} onLock={lock} />;
       }
       const backups = {
         lastBackupAt: screen.ledger.settings.lastBackupAt,
@@ -266,6 +272,10 @@ export function App({ backend: provided }: { backend?: VaultBackend }) {
           onRules={() => {
             const { imported: _imported, restored: _restored, ...rest } = screen;
             setScreen({ ...rest, month, rules: true });
+          }}
+          onCategories={() => {
+            const { imported: _imported, restored: _restored, ...rest } = screen;
+            setScreen({ ...rest, month, categories: true });
           }}
           onLock={lock}
           onStatements={onStatements}

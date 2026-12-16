@@ -184,7 +184,8 @@ export function upgradeLedger(ledger: LedgerDocument): LedgerDocument {
     if (t.classification.source !== 'heuristic' && t.classification.source !== 'default') return t;
     if (t.kind !== 'purchase' || t.amountCents >= 0 || t.classification.categoryId !== 'exp.uncategorized') return t;
     const guess = guessSpendingCategory(t.originalDescription);
-    if (!guess) return t;
+    // A category the household hid isn't guessed into; it stays ready to sort.
+    if (!guess || categories.find((c) => c.id === guess.categoryId)?.hidden) return t;
     changed = true;
     return {
       ...t,

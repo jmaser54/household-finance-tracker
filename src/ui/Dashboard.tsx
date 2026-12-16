@@ -8,7 +8,7 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { IsoMonth } from '../domain/dates';
 import { formatRounded } from '../domain/money';
-import type { Id } from '../domain/types';
+import type { Category, Id } from '../domain/types';
 import { availableMonths, comparisons, dashboardMonth, type Bar, type Comparison } from '../dashboard/month';
 import { isReadyToSort } from '../review/edits';
 import type { LedgerDocument } from '../storage/ledger';
@@ -36,6 +36,7 @@ export function Dashboard({
   onList,
   onStatements,
   onRules,
+  onCategories,
   onLock,
   notices,
   backups,
@@ -47,6 +48,7 @@ export function Dashboard({
   onList: (filters: Partial<Filters>) => void;
   onStatements: (files: File[]) => void;
   onRules: () => void;
+  onCategories: () => void;
   onLock: () => void;
   notices?: ComponentChildren;
   backups: Parameters<typeof BackupCard>[0];
@@ -180,6 +182,7 @@ export function Dashboard({
         ) : (
           <BarList
             bars={view.spending}
+            categories={ledger.categories}
             onOpen={(categoryId) => onList({ month, view: 'spending', categoryId })}
             what="spent"
           />
@@ -191,7 +194,7 @@ export function Dashboard({
         {view.income.length === 0 ? (
           <p class="hint">No money came in during {name}.</p>
         ) : (
-          <BarList bars={view.income} onOpen={(categoryId) => onList({ month, view: 'income', categoryId })} what="came in" />
+          <BarList bars={view.income} categories={ledger.categories} onOpen={(categoryId) => onList({ month, view: 'income', categoryId })} what="came in" />
         )}
       </section>
 
@@ -215,6 +218,9 @@ export function Dashboard({
         </button>
         <button type="button" class="secondary-button" onClick={() => input.current?.click()}>
           Add statements…
+        </button>
+        <button type="button" class="secondary-button" onClick={onCategories}>
+          Categories
         </button>
         <button type="button" class="secondary-button" onClick={onRules}>
           Category rules
@@ -246,14 +252,24 @@ export function Dashboard({
   );
 }
 
-function BarList({ bars, onOpen, what }: { bars: Bar[]; onOpen: (categoryId: Id) => void; what: string }) {
+function BarList({
+  bars,
+  categories,
+  onOpen,
+  what,
+}: {
+  bars: Bar[];
+  categories: readonly Category[];
+  onOpen: (categoryId: Id) => void;
+  what: string;
+}) {
   const largest = Math.max(...bars.map((b) => b.totalCents), 1);
   // When one row has "Sort these", every row keeps room for it, so the bars line up.
   const sortable = bars.some((b) => isUncategorized(b.categoryId));
   return (
     <ul class="dash-bars">
       {bars.map((bar) => {
-        const look = lookFor(bar.categoryId);
+        const look = lookFor(categories.find((c) => c.id === bar.categoryId));
         const loose = isUncategorized(bar.categoryId);
         const width = `${(Math.max(0, bar.totalCents) / largest) * 100}%`;
         return (

@@ -20,7 +20,7 @@ import {
   type RuleProblem,
 } from '../review/rules';
 import type { LedgerDocument } from '../storage/ledger';
-import { shownCategory } from './categoryLook';
+import { lookFor, shownCategory } from './categoryLook';
 import { dateLabel } from './labels';
 import type { SaveState } from './saveQueue';
 import { CategoryChip } from './Transactions';
@@ -264,7 +264,8 @@ function RuleDetail({
                       .filter((c: Category) => c.kind === kind)
                       .map((c) => (
                         <option key={c.id} value={c.id}>
-                          {c.name}
+                          {lookFor(c).icon} {c.name}
+                          {c.hidden ? ' (hidden)' : ''}
                         </option>
                       ))}
                   </optgroup>

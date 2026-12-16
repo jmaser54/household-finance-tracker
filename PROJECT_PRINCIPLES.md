@@ -2,7 +2,7 @@
 
 **Status:** Canonical, living source of truth for product, privacy, security, and financial-correctness requirements.
 **Supersedes:** `docs/reference/household-finance-product-and-security-principles.md`, kept for history only. Do not edit it or develop against it.
-**Last reviewed:** 2026-12-16 (v2.15: managing category rules; data schema version 2)
+**Last reviewed:** 2026-12-16 (v2.16: the household's own categories and icons; data schema version 3)
 
 ## How to use this document
 
@@ -260,6 +260,15 @@ These are the contract for every calculation. Each is covered by automated tests
   - *Uncategorized* (spending and money in) for anything the app can't classify with confidence: it is "ready to sort".
   - *Moved between your accounts* (between our accounts, credit card payments) stays separate and is excluded from spending and income.
 - **Category ids never change.** Renaming changes display names only, so transactions, rules and backups keep working. Categories not in the list (Childcare & School, Kids & Family, Insurance, Personal Care, Taxes, and the former subcategories) are hidden from pickers, not removed: their ids stay valid, anything in them keeps counting, and they can be shown again. Subcategories count under their parent (Rent & Mortgage under Home, Utilities under Bills & Utilities).
+- **The household's own categories** (under *Categories*, from the dashboard footer):
+  - **Adding:** a name and a type, Spending or Money in, are both required. Names are unique within a type (ignoring capitals and extra spaces, hidden categories included). New kinds of "moved between your accounts" can't be added. A new category starts empty: nothing already sorted moves into it.
+  - **Renaming** any category except the protected ones changes its display name only. Everything refers to categories by id, so the new name shows everywhere at once.
+  - **Hiding** takes a category out of the pickers only. Whatever is in it stays there and keeps counting in every total, it stays findable in the list's category filter, and it can be shown again (built-in hidden ones such as Childcare & School too). Rules into a hidden category keep working, because that is an explicit choice; built-in first guesses never sort into a hidden category, so those transactions wait to be sorted.
+  - **Deleting** is only possible for one of the household's own categories that nothing has ever used: no transaction, split or rule, deleted rules included. Anything with history can only be hidden. Built-in categories are never deleted.
+  - **Protected:** Uncategorized (both), Between your accounts and Credit card payment can't be renamed, hidden, given an icon or deleted, and neither can the subcategories that count under a parent.
+  - **Kinds stay apart.** A category's type decides how it counts (§10): purchases and refunds in a Spending category, income in a Money in category, moves between accounts never counted. Nothing about this changes when a category is renamed or hidden.
+  - A built-in category the household renamed or hid keeps that choice through app updates (`setByHousehold`); other built-in names still follow the app.
+  - **Icons** come from a small built-in list of emoji (`src/domain/icons.ts`). There are no images, uploads or downloads. An icon is optional: without one, a category shows its usual look (a tag for new spending categories, a money bag for new money-in ones). The same icon shows in the list, the side panel, the dashboard, Categories and Category rules.
 - **No simplistic rules.** A company deposit is not automatically employment income, and a person's name is not automatically a family gift.
 - **Evidence** comes from:
   - description,
@@ -514,6 +523,11 @@ These remain after mitigation. The app's help text must describe them honestly.
 | D6 | Updates | Manual: install a newer build. Any update check needs approval (§3.1). |
 
 ## Change log
+
+- **2026-12-16, v2.16.** The household's own categories and icons. Security requirements and §10 rules are unchanged; totals still come only from `summarize()`.
+  - *Categories* screen (from the dashboard footer): add Spending or Money in categories, rename, choose an icon from a small built-in emoji list, hide and show again, and delete only what was never used (§11). Uncategorized and moves between accounts are locked.
+  - Data schema version 3: categories gain optional `icon` and `setByHousehold`. Version 2 data opens with only the version number changed. An older app refuses version 3 data ("saved by a newer version") instead of resetting renamed or hidden built-in categories.
+  - Hidden categories that still hold transactions stay in the list's category filter, marked "(hidden)". Built-in first guesses no longer sort into a category the household hid.
 
 - **2026-12-16, v2.15.** Managing category rules. Security requirements and §10 rules are unchanged.
   - *Category rules* screen (from the dashboard footer): every saved rule, what it does, the past transactions it sorted; edit, delete, and previewed corrections of past transactions, as three separate operations (§11).

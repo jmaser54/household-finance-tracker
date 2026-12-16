@@ -9,6 +9,7 @@ import type { ParsedStatement } from './parsers/types';
 import type { PdfJs } from './pdfText';
 import { setCategory } from '../review/edits';
 import { deleteRule, editRule, ruleUsage } from '../review/rules';
+import { addCategory, renameCategory, setCategoryHidden } from '../review/categories';
 import { applyImport, planStatements, suggestAccount, type StatementInput } from './plan';
 import { readStatement } from './readStatement';
 
@@ -282,5 +283,30 @@ describe('choices the person made carry into the next import', () => {
     // Back to the built-in first pass for the new one.
     expect(aprilGrocer(next.ledger).classification).toMatchObject({ categoryId: 'exp.groceries', source: 'heuristic' });
     expect(aprilGrocer(next.ledger).classification.ruleId).toBeUndefined();
+  });
+
+  it("a rule into the household's own category keeps sorting future imports there, also after it is renamed", () => {
+    const first = importInto(emptyLedger(), ['checking-2026-03.pdf']);
+    const added = addCategory(first.ledger, { name: 'Farm Box', kind: 'expense', icon: '🌱' }, () => 'farm');
+    if (!('ledger' in added)) throw new Error('add refused');
+    const grocer = find(added.ledger, 'EXAMPLE GROCER')[0]!;
+    const chosen = setCategory(added.ledger, grocer.id, 'own.farm', { ...options(), alsoOthers: true }).ledger;
+    expect(chosen.rules[0]!.set.categoryId).toBe('own.farm');
+    const renamed = renameCategory(chosen, 'own.farm', 'Veg Box');
+    if (!('ledger' in renamed)) throw new Error('rename refused');
+    const next = importInto(renamed.ledger, ['checking-2026-04.pdf']);
+    expect(aprilGrocer(next.ledger)).toMatchObject({ kind: 'purchase', needsReview: false, classification: { categoryId: 'own.farm', source: 'rule' } });
+    expect(summarize(next.ledger.transactions, next.ledger.categories, { start: '2026-04-01', end: '2026-04-30' }).expenseByCategory.some((c) => c.categoryId === 'own.farm')).toBe(true);
+  });
+
+  it('a built-in guess never sorts into a category the household hid: it waits to be sorted instead', () => {
+    const hidden = setCategoryHidden(emptyLedger(), 'exp.health', true);
+    if (!('ledger' in hidden)) throw new Error('hide refused');
+    const imported = importInto(hidden.ledger, ['checking-2026-03.pdf']);
+    expect(find(imported.ledger, 'EXAMPLE PHARMACY')[0]).toMatchObject({
+      kind: 'purchase',
+      needsReview: true,
+      classification: { categoryId: 'exp.uncategorized' },
+    });
   });
 });

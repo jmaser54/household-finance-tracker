@@ -75,6 +75,9 @@ export function parseLedger(json: string): LedgerDocument {
  * - 1 → 2: only the version number changes. Version 1 rules are all in use
  *   (none could be deleted), and the transactions they sorted already record
  *   which rule it was (`classification.ruleId`).
+ * - 2 → 3: only the version number changes. Version 2 has none of the
+ *   household's own categories, icons or renamed/hidden built-ins yet, so
+ *   every category is still exactly as the app set it up.
  */
 function migrateLedger(ledger: LedgerDocument): LedgerDocument {
   if (ledger.schemaVersion === SCHEMA_VERSION) return ledger;

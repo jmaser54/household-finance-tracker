@@ -102,7 +102,7 @@ function totalLine(ledger: LedgerDocument, filters: Filters, count: number): str
 }
 
 export function CategoryChip({ category, movement }: { category: Category | undefined; movement: boolean }) {
-  const look = lookFor(category?.id);
+  const look = lookFor(category);
   return (
     <span class={`category-chip${movement ? ' category-chip-quiet' : ''}`} style={{ '--hue': String(look.hue) }}>
       <span aria-hidden="true">{look.icon}</span> {movement ? 'Moved between your accounts' : (category?.name ?? 'Uncategorized')}
@@ -151,6 +151,11 @@ export function TransactionsScreen({
     [ledger],
   );
   const pickable = ledger.categories.filter((c) => !c.hidden);
+  // Hidden categories stay findable while anything is in them.
+  const filterable = useMemo(() => {
+    const used = new Set(ledger.transactions.map((t) => shownCategory(ledger.categories, t.classification.categoryId)?.id));
+    return ledger.categories.filter((c) => c.parentId === undefined && (!c.hidden || used.has(c.id) || c.id === filters.categoryId));
+  }, [ledger, filters.categoryId]);
   const selected = ledger.transactions.find((t) => t.id === selectedId) ?? null;
   const set = (patch: Partial<Filters>) => setFilters((f) => ({ ...f, ...patch }));
   const total = useMemo(() => totalLine(ledger, filters, shown.length), [ledger, filters, shown.length]);
@@ -230,9 +235,10 @@ export function TransactionsScreen({
         <label>
           <select aria-label="Category" value={filters.categoryId} onChange={(e) => set({ categoryId: e.currentTarget.value })}>
             <option value="">All categories</option>
-            {pickable.map((c) => (
+            {filterable.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.kind === 'income' && c.id === 'inc.uncategorized' ? 'Uncategorized money in' : c.name}
+                {c.hidden ? ' (hidden)' : ''}
               </option>
             ))}
           </select>
@@ -373,7 +379,7 @@ function DetailPanel({
       <h4>{title}</h4>
       <div class="category-grid">
         {list.map((c) => {
-          const look = lookFor(c.id);
+          const look = lookFor(c);
           const active = current?.id === c.id;
           return (
             <button

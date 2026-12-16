@@ -240,6 +240,13 @@ export function applyImport(
           reasons: [`You chose ${ruleCategory.name} for every "${rule.match.text}"`],
           needsReview: false,
         };
+      } else {
+        // A built-in guess into a category the household hid: left for them to sort instead.
+        const guessed = next.categories.find((c) => c.id === first.categoryId);
+        if (guessed?.hidden && guessed.kind !== 'transfer') {
+          const categoryId = guessed.kind === 'income' ? 'inc.uncategorized' : 'exp.uncategorized';
+          first = { ...first, categoryId, confidence: 0, reasons: ['Choose a category'], needsReview: true };
+        }
       }
       const transaction: Transaction = {
         id: options.newId(),

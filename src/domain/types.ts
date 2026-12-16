@@ -18,8 +18,12 @@ import type { Cents } from './money';
  * 2 (2026-12-16): rules can be edited and deleted (`updatedAt`, `deletedAt`).
  * Version 1 data opens unchanged apart from the number (see `parseLedger`);
  * an older app refuses version 2 rather than bringing deleted rules back.
+ * 3 (2026-12-16): the household's own categories and icons, and renamed or
+ * hidden built-in categories (`icon`, `setByHousehold`). Version 2 data opens
+ * unchanged apart from the number; an older app refuses version 3 rather
+ * than resetting the household's names and hidden categories.
  */
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 /** ISO calendar date, "YYYY-MM-DD". No times or time zones. */
 export type IsoDate = string;
@@ -65,7 +69,15 @@ export interface Category {
   builtIn: boolean;
   /** Shown prominently on the dashboard even when small (e.g. Childcare & School). */
   prominent?: boolean;
+  /** Left out of the pickers; anything already in it keeps counting under it. */
   hidden?: boolean;
+  /** An emoji from the app's own small icon list (`categoryLook.ts`); the default look when absent. */
+  icon?: string;
+  /**
+   * On a built-in category: what the household changed itself, which app
+   * updates then keep (`refreshBuiltInCategories`).
+   */
+  setByHousehold?: { name?: true; hidden?: true };
 }
 
 /**

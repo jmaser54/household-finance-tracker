@@ -1,11 +1,14 @@
 /**
  * How each category looks: an icon and a warm colour from the app's palette
  * (a hue; the stylesheet turns it into a soft badge in light and dark mode).
- * Subcategories and hidden categories borrow their parent's look.
+ * An icon the household chose (from `CATEGORY_ICONS`) comes first, then the
+ * built-in look, then a plain default for the kind. Reports and chips show
+ * subcategories as their parent, so they borrow its look.
  */
+import { DEFAULT_ICON, iconEntry } from '../domain/icons';
 import type { Category, Id } from '../domain/types';
 
-interface Look {
+export interface Look {
   icon: string;
   hue: number;
 }
@@ -49,6 +52,18 @@ export function shownCategory(categories: readonly Category[], id: Id): Category
   return category?.parentId ? (categories.find((c) => c.id === category.parentId) ?? category) : category;
 }
 
-export function lookFor(id: Id | undefined): Look {
-  return (id && LOOKS[id]) || FALLBACK;
+export function lookFor(category: Category | undefined): Look {
+  if (!category) return FALLBACK;
+  const chosen = iconEntry(category.icon);
+  if (chosen) return { icon: chosen.icon, hue: chosen.hue };
+  const builtIn = LOOKS[category.id];
+  if (builtIn) return builtIn;
+  if (category.kind === 'transfer') return FALLBACK;
+  return { icon: DEFAULT_ICON[category.kind], hue: iconEntry(DEFAULT_ICON[category.kind])?.hue ?? FALLBACK.hue };
+}
+
+/** The usual look of a category, ignoring any icon chosen for it (what "no icon" goes back to). */
+export function usualLook(category: Category): Look {
+  const { icon: _icon, ...rest } = category;
+  return lookFor(rest);
 }

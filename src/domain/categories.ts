@@ -87,9 +87,10 @@ export const CATCH_ALL_CATEGORY_IDS: ReadonlySet<string> = new Set([
 /**
  * Brings a household's built-in categories up to date with this version: the
  * current names, visibility and grouping, and any built-in category it lacks.
- * Ids are never changed and nothing is removed, so every transaction keeps
- * its category. Categories the household added itself are left alone.
- * Returns the same array when nothing changed.
+ * A name or visibility the household chose itself (`setByHousehold`) and an
+ * icon it picked are kept. Ids are never changed and nothing is removed, so
+ * every transaction keeps its category. Categories the household added
+ * itself are left alone. Returns the same array when nothing changed.
  */
 export function refreshBuiltInCategories(categories: readonly Category[]): Category[] {
   const seeds = new Map(DEFAULT_CATEGORIES.map((c) => [c.id, c]));
@@ -98,6 +99,14 @@ export function refreshBuiltInCategories(categories: readonly Category[]): Categ
     const seed = category.builtIn ? seeds.get(category.id) : undefined;
     if (!seed) return category;
     const updated: Category = { ...seed };
+    const own = category.setByHousehold;
+    if (own?.name) updated.name = category.name;
+    if (own?.hidden) {
+      if (category.hidden) updated.hidden = true;
+      else delete updated.hidden;
+    }
+    if (own) updated.setByHousehold = own;
+    if (category.icon !== undefined) updated.icon = category.icon;
     if (JSON.stringify(updated) !== JSON.stringify(category)) changed = true;
     return updated;
   });
@@ -108,8 +117,24 @@ export function refreshBuiltInCategories(categories: readonly Category[]): Categ
       changed = true;
     }
   }
-  // Pickers follow the built-in order.
+  const sorted = inPickerOrder(next);
+  if (sorted.some((c, i) => c !== next[i])) changed = true;
+  return changed ? sorted : (categories as Category[]);
+}
+
+/**
+ * Pickers follow the built-in order, with the household's own categories
+ * after the built-in ones of the same kind but before that kind's
+ * Uncategorized, in the order they were added.
+ */
+export function inPickerOrder(categories: readonly Category[]): Category[] {
   const order = new Map(DEFAULT_CATEGORIES.map((c, i) => [c.id, i]));
-  next.sort((a, b) => (order.get(a.id) ?? Infinity) - (order.get(b.id) ?? Infinity));
-  return changed ? next : (categories as Category[]);
+  const last = order.get('exp.uncategorized')!;
+  const beforeUncategorized: Record<Category['kind'], number> = {
+    expense: last - 0.5,
+    income: order.get('inc.uncategorized')! - 0.5,
+    transfer: Infinity,
+  };
+  const key = (c: Category) => order.get(c.id) ?? beforeUncategorized[c.kind];
+  return [...categories].sort((a, b) => key(a) - key(b));
 }

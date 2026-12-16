@@ -55,7 +55,7 @@ test('one-time choices make no rule; "also" makes one that can be changed, corre
 
   // Editing changes future imports only, and says so before saving.
   await row.click();
-  await page.getByRole('combobox', { name: 'Category' }).selectOption({ label: 'Groceries' });
+  await page.getByRole('combobox', { name: 'Category' }).selectOption({ label: '🛒 Groceries' });
   await expect(page.getByRole('note')).toContainText('New matches go to Groceries instead of Eating Out.');
   await expect(page.getByRole('note')).toContainText('No past transaction changes.');
   await page.getByRole('button', { name: 'Save change' }).click();

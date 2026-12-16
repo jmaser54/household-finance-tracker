@@ -21,7 +21,8 @@ Last updated: 2026-12-16, after category rules management was built. Branch `cla
 | E1. See & sort | Transaction list, search, filters, change category/name/note, "ready to sort" pile | ✅ Done, tested on the Mac |
 | **E2. Dashboard** | Month at a glance: money in, out, left over, where it went and came from, comparisons | ✅ Built and tested on synthetic data; awaiting your check on the Mac |
 | Category rules | See, change and delete "also" rules; review and correct what they sorted | ✅ Built and tested on synthetic data; awaiting your check on the Mac |
-| E3. Polish | Illustrations, custom icons, small delights | Later |
+| Categories | Your own Spending / Money in categories, icons, rename, hide and show again | ✅ Built and tested on synthetic data; awaiting your check on the Mac |
+| E3. Polish | Illustrations, small delights | Later |
 | F. Go-live | Import ~6 months, check a second month's duplicates/transfers, backup | Later |
 
 **Parser work is intentionally finished.** The import "stopping point" (see §4) means we only touch PDF parsing again if a statement fails to reconcile.
