@@ -14,7 +14,12 @@
  */
 import type { Cents } from './money';
 
-export const SCHEMA_VERSION = 1;
+/**
+ * 2 (2026-12-16): rules can be edited and deleted (`updatedAt`, `deletedAt`).
+ * Version 1 data opens unchanged apart from the number (see `parseLedger`);
+ * an older app refuses version 2 rather than bringing deleted rules back.
+ */
+export const SCHEMA_VERSION = 2;
 
 /** ISO calendar date, "YYYY-MM-DD". No times or time zones. */
 export type IsoDate = string;
@@ -204,6 +209,13 @@ export interface CategorizationRule {
   /** Rules learned from corrections outrank built-in heuristics. */
   origin: 'user_correction' | 'user_created';
   createdAt: string;
+  /** When its name or category was last changed. */
+  updatedAt?: string;
+  /**
+   * When it was deleted. A deleted rule never sorts anything again, but it is
+   * kept so the transactions it sorted can still be traced to it and reviewed.
+   */
+  deletedAt?: string;
 }
 
 export interface HouseholdSettings {

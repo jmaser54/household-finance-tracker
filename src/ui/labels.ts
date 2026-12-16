@@ -19,3 +19,8 @@ export function rangeLabel(range: DateRange): string {
   if (range.start.slice(0, 7) === range.end.slice(0, 7)) return `${start}–${Number(range.end.slice(8))}`;
   return `${start} – ${SHORT_DAY.format(noon(range.end))}`;
 }
+
+const DATE = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+
+/** "Mar 5, 2026", from a calendar date or a timestamp (its UTC day). */
+export const dateLabel = (iso: string) => DATE.format(noon(iso.slice(0, 10)));

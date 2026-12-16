@@ -12,6 +12,7 @@ import { Dashboard } from './Dashboard';
 import { Landing } from './Landing';
 import { messageFor } from './messages';
 import { createSaveQueue, type SaveState } from './saveQueue';
+import { RulesScreen } from './Rules';
 import { NO_FILTERS, TransactionsScreen, type Filters } from './Transactions';
 import { useIdleLock } from './useIdleLock';
 import { NoticeScreen, SetupScreen, UnlockScreen } from './VaultScreens';
@@ -26,6 +27,8 @@ type Ready = {
   month?: IsoMonth;
   /** Set while the transaction list is open. */
   transactions?: { filters: Filters };
+  /** Set while the category rules are open. */
+  rules?: true;
 };
 
 /** Loads pdf.js (a separate bundled chunk) only when statements are added. */
@@ -186,27 +189,31 @@ export function App({ backend: provided }: { backend?: VaultBackend }) {
       return <NoticeScreen title="Already open" message={messageFor('already_open')} />;
     case 'problem':
       return <NoticeScreen title="Something went wrong" message={messageFor(screen.code)} />;
-    case 'ready':
+    case 'ready': {
+      const onChange = (ledger: LedgerDocument) => {
+        setScreen((current) => (current.name === 'ready' ? { ...current, ledger } : current));
+        saver.schedule(ledger);
+      };
+      const onHome = () =>
+        setScreen((current) => {
+          if (current.name !== 'ready') return current;
+          const { transactions: _list, rules: _rules, ...home } = current;
+          return home;
+        });
       if (screen.transactions) {
         return (
           <TransactionsScreen
             ledger={screen.ledger}
             saveState={saveState}
             initialFilters={screen.transactions.filters}
-            onChange={(ledger) => {
-              setScreen((current) => (current.name === 'ready' ? { ...current, ledger } : current));
-              saver.schedule(ledger);
-            }}
-            onHome={() =>
-              setScreen((current) => {
-                if (current.name !== 'ready') return current;
-                const { transactions: _list, ...home } = current;
-                return home;
-              })
-            }
+            onChange={onChange}
+            onHome={onHome}
             onLock={lock}
           />
         );
+      }
+      if (screen.rules) {
+        return <RulesScreen ledger={screen.ledger} saveState={saveState} onChange={onChange} onHome={onHome} onLock={lock} />;
       }
       const backups = {
         lastBackupAt: screen.ledger.settings.lastBackupAt,
@@ -256,11 +263,16 @@ export function App({ backend: provided }: { backend?: VaultBackend }) {
             const { imported: _imported, restored: _restored, ...rest } = screen;
             setScreen({ ...rest, month, transactions: { filters: { ...NO_FILTERS, ...filters } } });
           }}
+          onRules={() => {
+            const { imported: _imported, restored: _restored, ...rest } = screen;
+            setScreen({ ...rest, month, rules: true });
+          }}
           onLock={lock}
           onStatements={onStatements}
           backups={backups}
           notices={notices}
         />
       );
+    }
   }
 }

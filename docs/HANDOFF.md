@@ -2,7 +2,7 @@
 
 A plain-language summary of everything built so far, the decisions behind it, and where things live. Written so a separate planning conversation (e.g. ChatGPT) can carry the product strategy, while coding continues with Claude Code in this repository.
 
-Last updated: 2026-12-15, after Phase E2 (the month dashboard) was built. Branch `claude/hopeful-mayer-8vdcyy`.
+Last updated: 2026-12-16, after category rules management was built. Branch `claude/hopeful-mayer-8vdcyy`.
 
 ---
 
@@ -20,6 +20,7 @@ Last updated: 2026-12-15, after Phase E2 (the month dashboard) was built. Branch
 | D. PDF import | Reads statements locally, checks balances add up, review before adding | ✅ Done; all 4 real statements import |
 | E1. See & sort | Transaction list, search, filters, change category/name/note, "ready to sort" pile | ✅ Done, tested on the Mac |
 | **E2. Dashboard** | Month at a glance: money in, out, left over, where it went and came from, comparisons | ✅ Built and tested on synthetic data; awaiting your check on the Mac |
+| Category rules | See, change and delete "also" rules; review and correct what they sorted | ✅ Built and tested on synthetic data; awaiting your check on the Mac |
 | E3. Polish | Illustrations, custom icons, small delights | Later |
 | F. Go-live | Import ~6 months, check a second month's duplicates/transfers, backup | Later |
 
@@ -115,7 +116,7 @@ These come from `PROJECT_PRINCIPLES.md`, which is the official source of truth. 
 
 - **Monterey's built-in web engine no longer gets Apple security updates.** The app limits exposure (no outside content, strict security policy, sandbox), but a newer macOS would remove this risk.
 - **Not proven yet with a second month of real statements.** That's the first real test of duplicate detection and matching card payments to checking.
-- **No way yet to see/undo an "also apply to others" choice as a list**; it's corrected the same way it was made.
+- **Category rules** are managed under *Category rules* (dashboard footer). Rules match a whole name exactly (ignoring capitals), not part of a name. The data is now schema version 2: an older build of the app will say the data was "saved by a newer version" rather than open it.
 - **Not built (on purpose):** splitting a transaction, merging names, budgets, forecasts, export, multiple users, Windows.
 - **No paid code signing**, so macOS warns on first launch of each new build.
 - **The passphrase can't be recovered.** Keep backups and the passphrase safe.

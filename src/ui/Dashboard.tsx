@@ -35,6 +35,7 @@ export function Dashboard({
   onMonth,
   onList,
   onStatements,
+  onRules,
   onLock,
   notices,
   backups,
@@ -45,6 +46,7 @@ export function Dashboard({
   /** Opens the transaction list with these filters; the rest are cleared. */
   onList: (filters: Partial<Filters>) => void;
   onStatements: (files: File[]) => void;
+  onRules: () => void;
   onLock: () => void;
   notices?: ComponentChildren;
   backups: Parameters<typeof BackupCard>[0];
@@ -213,6 +215,9 @@ export function Dashboard({
         </button>
         <button type="button" class="secondary-button" onClick={() => input.current?.click()}>
           Add statements…
+        </button>
+        <button type="button" class="secondary-button" onClick={onRules}>
+          Category rules
         </button>
         <input
           ref={input}

@@ -2,7 +2,7 @@
 
 **Status:** Canonical, living source of truth for product, privacy, security, and financial-correctness requirements.
 **Supersedes:** `docs/reference/household-finance-product-and-security-principles.md`, kept for history only. Do not edit it or develop against it.
-**Last reviewed:** 2026-12-15 (v2.14: phase 2, the month dashboard; complete months and comparisons)
+**Last reviewed:** 2026-12-16 (v2.15: managing category rules; data schema version 2)
 
 ## How to use this document
 
@@ -274,6 +274,11 @@ These are the contract for every calculation. Each is covered by automated tests
   Every automatic classification carries a confidence score and plain-language reasons, and uncertain ones are flagged.
 - **Built-in starting guesses are conservative.** A purchase gets a category from its name only when a word on its own says what it is (e.g. "PHARMACY", "GROCERY", "NETFLIX"). Shops that sell many kinds of things are left Uncategorized and ready to sort rather than confidently wrong.
 - **Corrections are never silently overwritten** by later imports or guesses. Choosing a category changes **only that transaction**. Applying it to the other transactions with the same name, and to future imports, is always an **explicit choice** (unticked by default, with the exact count shown); it never changes anything the person set by hand. Names can be changed; the statement's original description is always kept and shown. Splitting and merging come later, only if needed.
+- **Category rules** (the "also" choice above) are listed, explained and managed under *Category rules*. Three operations are always separate:
+  1. **Editing** a rule (the name it matches or its category) changes only what it does to **future** imports.
+  2. **Deleting** a rule stops it sorting future imports. It changes no transaction; the rule is kept, marked deleted, so what it sorted stays traceable.
+  3. **Correcting past transactions** is its own explicit step: the person picks transactions, sees a preview of every change, and confirms. Two corrections exist: move them to the rule's current category, or send them back to Uncategorized to be sorted.
+- **Rule attribution is recorded, never reconstructed.** A transaction counts as sorted by a rule only if its current category came from that rule (`classification.source` is "rule" with that `ruleId`, recorded since rules were introduced). Anything the person chose or confirmed themselves is never changed by a rule action, and nothing is attributed to a rule from its name alone. A transaction saying a rule sorted it without naming an existing rule is counted and shown as unknown, and never changed by rule actions.
 - **Catch-all categories:** Other and Uncategorized remain available. A large share landing there is surfaced as a quality problem to fix.
 - Categorization is tuned against real examples **inside the app on the Mac**, never by sending data to an AI service.
 
@@ -414,6 +419,8 @@ Tests were mutation-checked: a rule was deliberately broken and a test confirmed
 **Seeing and sorting transactions (review phase 1), verified by tests on SYNTHETIC data:**
 - Categories (`src/domain/categories.test.ts`): the household's list and order; every earlier id kept; hidden ones still valid; an older household's categories refreshed by id with totals unchanged.
 - Starting guesses (`src/import/merchantGuesses.test.ts`): each word list maps as intended; mixed-goods shops and look-alike words (e.g. "VET CLINIC", "CLEARWATER", "MARKETPLACE") stay Uncategorized.
+- Category rules (`src/review/rules.test.ts`, `src/import/plan.test.ts`, `e2e/rules.spec.ts`): one-time choices make no rule; "also" saves one; editing changes future imports only; deleting changes no transaction and a deleted rule never sorts again (ticking "also" later makes a new one); past corrections change only the chosen transactions the rule sorted, after a preview, never the person's own; unrecorded attribution is shown and never changed.
+- Upgrade from schema version 1 (`src/storage/migration.test.ts`): a synthetic household saved by the previous version (statements, renamed and noted transactions, one-time choices, a rule and what it sorted) opens with only the version number changed, keeps sorting with its rule, and survives the encrypted save, a restart and a backup restore unchanged.
 - Corrections (`src/review/edits.test.ts`, `src/import/plan.test.ts`): a category changes only that transaction unless "also" is chosen; "also" changes exactly the counted others (same name and direction, not set by hand) and is remembered for the next import; the person's own choices are never overwritten; a transfer given a spending category starts counting and back again; refunds reduce spending; renaming never edits the statement's text; older households get guesses and tidier names only where nothing was set by hand.
 - Browser (`e2e/transactions.spec.ts`, Chromium; WebKit 15.4 and 17.4 in CI): the home scoreboard, the list, search by name and amount, filters, the panel, the explicit "also" choice, renaming and notes, transfers, and the sorting flow to "All sorted". Statements that fail their checks can't be added.
 - Browser (`e2e/pinned.spec.ts`): the list's title row, filters and day heading, and the review screen's column headings and Add / Cancel bar, stay in view while scrolling.
@@ -507,6 +514,11 @@ These remain after mitigation. The app's help text must describe them honestly.
 | D6 | Updates | Manual: install a newer build. Any update check needs approval (§3.1). |
 
 ## Change log
+
+- **2026-12-16, v2.15.** Managing category rules. Security requirements and §10 rules are unchanged.
+  - *Category rules* screen (from the dashboard footer): every saved rule, what it does, the past transactions it sorted; edit, delete, and previewed corrections of past transactions, as three separate operations (§11).
+  - Data schema version 2: rules gain optional `updatedAt` and `deletedAt`. Version 1 data opens with only the version number changed; nothing is recategorized and no attribution is invented. An older app refuses version 2 data ("saved by a newer version") instead of bringing deleted rules back.
+  - The transaction panel says when "also" will save a rule, and when a category came from a rule.
 
 - **2026-12-15, v2.14.** Phase 2, the month dashboard. Security requirements and §10 rules are unchanged; totals still come only from `summarize()`.
   - Home is the month dashboard once there are transactions (replacing the v2.13 scoreboard card), described in §13, with drilldowns to the list.

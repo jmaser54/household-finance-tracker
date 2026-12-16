@@ -8,6 +8,7 @@ import { emptyLedger, parseLedger, serializeLedger, type LedgerDocument } from '
 import type { ParsedStatement } from './parsers/types';
 import type { PdfJs } from './pdfText';
 import { setCategory } from '../review/edits';
+import { deleteRule, editRule, ruleUsage } from '../review/rules';
 import { applyImport, planStatements, suggestAccount, type StatementInput } from './plan';
 import { readStatement } from './readStatement';
 
@@ -251,5 +252,35 @@ describe('choices the person made carry into the next import', () => {
     expect(april).toMatchObject({ needsReview: false, classification: { categoryId: 'exp.shopping', source: 'rule' } });
     // The built-in guess (Groceries) applies only where no choice was made.
     expect(find(first.ledger, 'EXAMPLE PHARMACY')[0]!.classification.categoryId).toBe('exp.health');
+  });
+
+  const withGrocerRule = () => {
+    const first = importInto(emptyLedger(), ['checking-2026-03.pdf']);
+    const grocer = find(first.ledger, 'EXAMPLE GROCER')[0]!;
+    const ledger = setCategory(first.ledger, grocer.id, 'exp.shopping', { ...options(), alsoOthers: true }).ledger;
+    return { ledger, ruleId: ledger.rules[0]!.id };
+  };
+  const aprilGrocer = (ledger: LedgerDocument) => find(ledger, 'EXAMPLE GROCER').find((t) => t.postedDate.startsWith('2026-04'))!;
+
+  it('an edited rule sorts the next import into its new category, and leaves March as it was', () => {
+    const { ledger, ruleId } = withGrocerRule();
+    const edited = editRule(ledger, ruleId, { categoryId: 'exp.groceries' }, new Date('2026-04-03T12:00:00Z'));
+    if (!('ledger' in edited)) throw new Error('edit refused');
+    expect(edited.ledger.transactions).toEqual(ledger.transactions);
+    const next = importInto(edited.ledger, ['checking-2026-04.pdf']);
+    expect(aprilGrocer(next.ledger).classification).toMatchObject({ categoryId: 'exp.groceries', source: 'rule', ruleId });
+    expect(find(next.ledger, 'EXAMPLE GROCER').filter((t) => t.postedDate.startsWith('2026-03')).map((t) => t.classification.categoryId)).toEqual(['exp.shopping']);
+    expect(ruleUsage(next.ledger, ruleId).sorted).toHaveLength(1); // the March one was the person's own choice
+  });
+
+  it('a deleted rule no longer sorts new imports, and changes nothing already saved', () => {
+    const { ledger, ruleId } = withGrocerRule();
+    const deleted = deleteRule(ledger, ruleId, new Date('2026-04-03T12:00:00Z'));
+    if (!('ledger' in deleted)) throw new Error('delete refused');
+    expect(deleted.ledger.transactions).toEqual(ledger.transactions);
+    const next = importInto(deleted.ledger, ['checking-2026-04.pdf']);
+    // Back to the built-in first pass for the new one.
+    expect(aprilGrocer(next.ledger).classification).toMatchObject({ categoryId: 'exp.groceries', source: 'heuristic' });
+    expect(aprilGrocer(next.ledger).classification.ruleId).toBeUndefined();
   });
 });

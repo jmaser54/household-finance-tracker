@@ -101,7 +101,7 @@ function totalLine(ledger: LedgerDocument, filters: Filters, count: number): str
   return `${name}, ${when}: ${formatExact(totalCents)} ${filters.view === 'spending' ? 'spent' : 'came in'}`;
 }
 
-function CategoryChip({ category, movement }: { category: Category | undefined; movement: boolean }) {
+export function CategoryChip({ category, movement }: { category: Category | undefined; movement: boolean }) {
   const look = lookFor(category?.id);
   return (
     <span class={`category-chip${movement ? ' category-chip-quiet' : ''}`} style={{ '--hue': String(look.hue) }}>
@@ -351,6 +351,7 @@ function DetailPanel({
   const others = othersLike(ledger, t.id).length;
   const current = shownCategory(ledger.categories, t.classification.categoryId);
   const movement = t.kind === 'transfer' || t.kind === 'card_payment';
+  const rule = t.classification.source === 'rule' ? ledger.rules.find((r) => r.id === t.classification.ruleId) : undefined;
 
   useEffect(() => {
     panel.current?.focus({ preventScroll: true });
@@ -421,6 +422,12 @@ function DetailPanel({
       <p class="original-text">
         From your statement: <code>{t.originalDescription}</code>
       </p>
+      {rule && (
+        <p class="hint rule-note">
+          Sorted by your rule for “{rule.match.text}”{rule.deletedAt ? ' (since deleted)' : ''}. Rules are listed under Category
+          rules on the home screen.
+        </p>
+      )}
 
       {flagged && (
         <div class="check-this">
@@ -439,6 +446,13 @@ function DetailPanel({
           Also use my choice for the {others} other "{t.merchant}" {others === 1 ? 'transaction' : 'transactions'}, and
           future ones
         </label>
+      )}
+      {others > 0 && (
+        <p class="hint also-hint">
+          {alsoOthers
+            ? 'Your choice will be saved as a rule. You can review, change or delete it under Category rules.'
+            : 'Unticked, your choice changes only this transaction and saves no rule.'}
+        </p>
       )}
 
       {t.amountCents < 0 ? (

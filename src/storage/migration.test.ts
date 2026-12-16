@@ -1,0 +1,125 @@
+// Upgrading from the previous data model (schema version 1), with a SYNTHETIC
+// household written exactly as version 1 of the app saved it. Every name,
+// amount and note is invented.
+import { describe, expect, it } from 'vitest';
+import { DEFAULT_CATEGORIES } from '../domain/categories';
+import { SCHEMA_VERSION, type Transaction } from '../domain/types';
+import { ruleFor, upgradeLedger } from '../review/edits';
+import { activeRules, ruleUsage, unknownRuleTransactions } from '../review/rules';
+import { confirmRestore, makeBackup, openBackup, openHousehold, saveHousehold } from './household';
+import { parseLedger, serializeLedger } from './ledger';
+import { memoryBackend } from './vault';
+
+const PASS = 'a long enough passphrase';
+
+const t = (id: string, extra: Partial<Transaction> & Pick<Transaction, 'amountCents' | 'merchant' | 'originalDescription' | 'classification'>): Transaction => ({
+  id,
+  accountId: 'acct-1',
+  statementIds: ['stmt-1'],
+  postedDate: '2026-03-05',
+  kind: extra.amountCents < 0 ? 'purchase' : 'income',
+  needsReview: false,
+  dedupeKey: `key-${id}`,
+  ...extra,
+});
+
+/** A version 1 household: statements, renamed and noted transactions, one-time choices, a rule and what it sorted. */
+const V1 = {
+  schemaVersion: 1,
+  accounts: [{ id: 'acct-1', displayName: 'Checking ending 0000', kind: 'checking', institution: 'Example Bank', last4: '0000', parserId: 'generic', archived: false }],
+  statements: [
+    {
+      id: 'stmt-1', accountId: 'acct-1', periodStart: '2026-03-01', periodEnd: '2026-03-31', openingBalanceCents: 100_000, closingBalanceCents: 91_000,
+      fileSha256: 'synthetic-sha-1', parserId: 'generic', parserVersion: 3, transactionCount: 6,
+      validation: { status: 'verified', checks: [{ label: 'Opening + activity = closing balance', passed: true }] },
+      importedAt: '2026-04-01T10:00:00.000Z', importBatchId: 'batch-1',
+    },
+  ],
+  transactions: [
+    // A one-time choice, renamed, with a note.
+    t('t-user', {
+      amountCents: -4_500, merchant: 'Our bakery', note: 'Cake for the party', originalDescription: 'SAMPLE BAKERY 0123',
+      classification: { categoryId: 'exp.dining', source: 'user', confidence: 1, reasons: ['You chose this'] },
+    }),
+    // The one the person chose when ticking "also" (their own), and the two the rule sorted.
+    t('t-chosen', {
+      amountCents: -2_000, merchant: 'Corner Market', originalDescription: 'CORNER MARKET 1',
+      classification: { categoryId: 'exp.shopping', source: 'user', confidence: 1, reasons: ['You chose this'] },
+    }),
+    t('t-rule-1', {
+      amountCents: -3_000, merchant: 'Corner Market', originalDescription: 'CORNER MARKET 2',
+      classification: { categoryId: 'exp.shopping', source: 'rule', confidence: 0.9, ruleId: 'rule-1', reasons: ['You chose Shopping for every "Corner Market"'] },
+    }),
+    t('t-rule-2', {
+      amountCents: -1_000, merchant: 'Corner Market', originalDescription: 'CORNER MARKET 3', postedDate: '2026-03-20',
+      classification: { categoryId: 'exp.shopping', source: 'rule', confidence: 0.9, ruleId: 'rule-1', reasons: ['You chose Shopping for every "Corner Market"'] },
+    }),
+    // Sorted by the rule, then confirmed with "Looks right".
+    t('t-confirmed', {
+      amountCents: -500, merchant: 'Corner Market', originalDescription: 'CORNER MARKET 4',
+      classification: { categoryId: 'exp.shopping', source: 'user', confidence: 1, ruleId: 'rule-1', reasons: ['You confirmed this'] },
+    }),
+    // A built-in guess, still waiting to be sorted.
+    t('t-waiting', {
+      amountCents: -900, merchant: 'Example Outfitters', originalDescription: 'EXAMPLE OUTFITTERS', needsReview: true,
+      classification: { categoryId: 'exp.uncategorized', source: 'heuristic', confidence: 0.3, reasons: [] },
+    }),
+  ],
+  categories: DEFAULT_CATEGORIES,
+  rules: [
+    {
+      id: 'rule-1', match: { field: 'merchant', mode: 'equals', text: 'Corner Market', direction: 'out' }, set: { categoryId: 'exp.shopping' },
+      origin: 'user_correction', createdAt: '2026-04-01T11:00:00.000Z',
+    },
+  ],
+  settings: { householdName: '', reviewThreshold: 0.8, lastBackupAt: '2026-04-02T09:00:00.000Z' },
+};
+const V1_JSON = JSON.stringify(V1);
+
+describe('opening data saved by version 1', () => {
+  it('keeps every statement, transaction, name, note, choice and rule; only the version number changes', () => {
+    const opened = parseLedger(V1_JSON);
+    expect(opened.schemaVersion).toBe(SCHEMA_VERSION);
+    expect({ ...opened, schemaVersion: 1 }).toEqual(V1);
+    // The app's on-open upgrade doesn't touch any of it either.
+    expect(upgradeLedger(opened).transactions).toEqual(V1.transactions);
+  });
+
+  it('shows the old rule as in use, with exactly the transactions it recorded sorting, and nothing unknown', () => {
+    const opened = parseLedger(V1_JSON);
+    expect(activeRules(opened).map((r) => r.id)).toEqual(['rule-1']);
+    expect(ruleUsage(opened, 'rule-1')).toMatchObject({
+      sorted: [expect.objectContaining({ id: 't-rule-1' }), expect.objectContaining({ id: 't-rule-2' })],
+      differs: [],
+      yours: [expect.objectContaining({ id: 't-confirmed' })],
+    });
+    expect(unknownRuleTransactions(opened)).toEqual([]);
+    // It still sorts future imports.
+    expect(ruleFor(opened.rules, 'CORNER MARKET', -100)?.id).toBe('rule-1');
+  });
+
+  it('survives the encrypted save, a restart and a backup restore unchanged', async () => {
+    const vault = memoryBackend();
+    await vault.create(PASS, V1_JSON); // as version 1 left it on disk
+    await vault.lock();
+    const opened = (await openHousehold(vault, PASS)).ledger;
+    await saveHousehold(vault, opened);
+    await vault.lock();
+    const reopened = (await openHousehold(vault, PASS)).ledger;
+    expect(reopened).toEqual(opened);
+    expect({ ...reopened, schemaVersion: 1 }).toEqual(V1);
+
+    const backedUp = await makeBackup(vault, reopened, new Date('2026-12-16T10:00:00Z'));
+    await openBackup(vault, PASS);
+    const restored = (await confirmRestore(vault, parseLedger(serializeLedger(backedUp)))).ledger;
+    expect(restored.transactions).toEqual(V1.transactions);
+    expect(restored.rules).toEqual(V1.rules);
+  });
+
+  it('is saved as version 2 afterwards, which version 1 of the app refuses rather than misreads', () => {
+    const saved = JSON.parse(serializeLedger(parseLedger(V1_JSON))) as { schemaVersion: number };
+    expect(saved.schemaVersion).toBe(2);
+    // Version 1 of the app refused anything newer than 1 ("saved by a newer version").
+    expect(saved.schemaVersion > 1).toBe(true);
+  });
+});

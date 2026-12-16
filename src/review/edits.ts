@@ -26,8 +26,8 @@ export function isReadyToSort(t: Transaction): boolean {
   return t.needsReview || UNCATEGORIZED_IDS.has(t.classification.categoryId);
 }
 
-const direction = (t: Pick<Transaction, 'amountCents'>): 'in' | 'out' => (t.amountCents < 0 ? 'out' : 'in');
-const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+export const direction = (t: Pick<Transaction, 'amountCents'>): 'in' | 'out' => (t.amountCents < 0 ? 'out' : 'in');
+export const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /**
  * What a transaction is, once it is in `category`: choosing spending or
@@ -46,7 +46,7 @@ export function kindFor(t: Pick<Transaction, 'kind' | 'amountCents'>, category: 
   return category.id === 'inc.interest' ? 'interest' : category.id === 'inc.refunds' ? 'refund' : 'income';
 }
 
-function placeIn(t: Transaction, category: Category, classification: Transaction['classification']): Transaction {
+export function placeIn(t: Transaction, category: Category, classification: Transaction['classification']): Transaction {
   const kind = kindFor(t, category);
   const next: Transaction = { ...t, kind, classification, needsReview: false };
   // No longer a movement between accounts: it stands on its own.
@@ -83,11 +83,17 @@ export function setCategory(
   const others = options.alsoOthers ? new Set(othersLike(ledger, transactionId).map((x) => x.id)) : new Set<Id>();
   if (options.alsoOthers) {
     const match = { field: 'merchant' as const, mode: 'equals' as const, text: t.merchant.trim(), direction: direction(t) };
+    // A deleted rule stays deleted: choosing "also" again starts a new rule.
     const existing = rules.find(
-      (r) => r.match.field === 'merchant' && r.match.mode === 'equals' && sameName(r.match.text, match.text) && r.match.direction === match.direction,
+      (r) =>
+        !r.deletedAt &&
+        r.match.field === 'merchant' &&
+        r.match.mode === 'equals' &&
+        sameName(r.match.text, match.text) &&
+        r.match.direction === match.direction,
     );
     rule = existing
-      ? { ...existing, set: { ...existing.set, categoryId } }
+      ? { ...existing, set: { ...existing.set, categoryId }, updatedAt: options.now.toISOString() }
       : { id: options.newId(), match, set: { categoryId }, origin: 'user_correction', createdAt: options.now.toISOString() };
     rules = existing ? rules.map((r) => (r.id === existing.id ? rule! : r)) : [...rules, rule];
   }
@@ -147,6 +153,7 @@ export function setNote(ledger: LedgerDocument, transactionId: Id, note: string)
 export function ruleFor(rules: readonly CategorizationRule[], merchant: string, amountCents: number): CategorizationRule | undefined {
   return rules.find(
     (r) =>
+      !r.deletedAt &&
       r.set.categoryId !== undefined &&
       r.match.field === 'merchant' &&
       r.match.mode === 'equals' &&

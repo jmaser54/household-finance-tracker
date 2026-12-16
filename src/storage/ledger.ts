@@ -66,7 +66,19 @@ export function parseLedger(json: string): LedgerDocument {
   if (value.schemaVersion < 1) throw new LedgerFormatError('invalid_shape');
   const ledger = value as unknown as LedgerDocument;
   validateLedger(ledger);
-  return ledger;
+  return migrateLedger(ledger);
+}
+
+/**
+ * Brings data saved by an earlier version up to this one. Nothing is
+ * removed, renamed or recategorized, and no rule history is invented:
+ * - 1 → 2: only the version number changes. Version 1 rules are all in use
+ *   (none could be deleted), and the transactions they sorted already record
+ *   which rule it was (`classification.ruleId`).
+ */
+function migrateLedger(ledger: LedgerDocument): LedgerDocument {
+  if (ledger.schemaVersion === SCHEMA_VERSION) return ledger;
+  return { ...ledger, schemaVersion: SCHEMA_VERSION };
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {
