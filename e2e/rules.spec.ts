@@ -131,3 +131,47 @@ test('rules can be searched by name, ignoring capitals, without changing them', 
   await page.getByRole('button', { name: /All rules/ }).click();
   await expect(search).toHaveValue('sample');
 });
+
+test("a new category can be made from a rule's category picker and is chosen for that rule", async ({ page }) => {
+  await householdWith(page, ['checking-2026-03.pdf', 'card-2026-03.pdf']);
+  await page.getByRole('button', { name: 'All transactions' }).click();
+  await coffee(page).filter({ hasText: 'Uncategorized' }).first().click();
+  await panel(page).getByLabel(/Also use my choice for the/).check();
+  await panel(page).getByRole('button', { name: 'Eating Out' }).click();
+  await openRules(page);
+  await page.locator('.rule-row', { hasText: 'Sample Coffee Co' }).click();
+
+  // An unsaved change to the name stays while the category is made.
+  await page.getByLabel('Name to match').fill('Sample Coffee');
+  const picker = page.getByRole('combobox', { name: 'Category' });
+  await picker.selectOption({ label: '＋ New category…' });
+  const dialog = page.getByRole('dialog', { name: 'New category' });
+  await expect(dialog.getByLabel('Spending')).toBeChecked(); // the rule's category is spending
+  await expect(picker).toHaveValue('exp.dining'); // unchanged until a category exists
+
+  await dialog.getByLabel('Name').fill('eating out');
+  await dialog.getByRole('button', { name: 'Add and choose' }).click();
+  await expect(dialog.getByRole('alert')).toContainText('There’s already a category with that name.');
+  await expect(dialog.getByLabel('Name')).toHaveValue('eating out');
+  await dialog.getByLabel('Name').fill('Coffee Runs');
+  await dialog.getByRole('button', { name: 'Choose icon' }).click();
+  await dialog.getByRole('button', { name: 'Coffee' }).click();
+  await dialog.getByRole('button', { name: 'Add and choose' }).click();
+  await expect(dialog).toHaveCount(0);
+
+  await expect(picker.locator('option:checked')).toHaveText('☕ Coffee Runs');
+  await expect(page.getByLabel('Name to match')).toHaveValue('Sample Coffee');
+  await expect(page.getByRole('note')).toContainText('New matches go to Coffee Runs instead of Eating Out.');
+
+  // Cancelling leaves the choice as it was.
+  await picker.selectOption({ label: '＋ New category…' });
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
+  await expect(picker.locator('option:checked')).toHaveText('☕ Coffee Runs');
+
+  // Saving is still its own step, and only changes the rule.
+  await page.getByLabel('Name to match').fill('Sample Coffee Co');
+  await page.getByRole('button', { name: 'Save change' }).click();
+  await expect(page.getByText('Past transactions were not changed.')).toBeVisible();
+  await page.getByRole('button', { name: /All rules/ }).click();
+  await expect(page.locator('.rule-row', { hasText: 'Sample Coffee Co' })).toContainText('☕ Coffee Runs');
+});

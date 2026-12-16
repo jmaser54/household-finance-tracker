@@ -52,10 +52,10 @@ These come from `PROJECT_PRINCIPLES.md`, which is the official source of truth. 
 - **PDF reading:** pdf.js, run inside the app. The household Mac's engine is old (WebKit 15-era), so the code is compiled for it and tested against it in CI.
 - **"Verified" means reconciled.** A statement is *verified* only if opening balance + transactions = closing balance and every line was read. If balances add up but a few lines couldn't be read, it's *partially verified* ("reconciled with lines excluded"); those lines are shown, never guessed, and the statement can be added. **Statements that don't add up can't be added** (the "add anyway" override was removed).
 - **Categories:** one flat, plain-English list chosen by the household:
-  - *Spending:* Home, Bills & Utilities, Groceries, Eating Out, Transportation, Shopping, Health, Entertainment, Travel, Pets, Gifts & Giving, Fees, Cash, Other.
+  - *Spending:* Home, Bills & Utilities, Groceries, Eating Out, Transportation, Shopping, Health, Personal Care, Entertainment, Travel, Pets, Gifts & Giving, Fees, Cash, Other.
   - *Money in:* Paychecks, Gifts, Refunds, Interest, Other Income.
   - Plus *Uncategorized* (= "ready to sort") and *Moved between your accounts*.
-  - Personal Care is **hidden, not deleted**, and can come back. Childcare & School, Kids & Family, Insurance and Taxes were retired (Dec 2026); any of them you'd used were kept as your own categories, and you can add your own anytime, including from "+ New category" while sorting.
+  - Childcare & School, Kids & Family, Insurance and Taxes were retired (Dec 2026); any of them you'd used were kept as your own categories, and you can add your own anytime, including from "+ New category" while sorting or editing a rule.
 - **Starting guesses are conservative.** The app only auto-categorizes when a word clearly says what it is ("PHARMACY", "GROCERY", "NETFLIX"). Mixed stores (Walmart, Target) stay Uncategorized rather than being confidently wrong.
 - **Corrections only change one transaction** unless you tick "Also use my choice for the N other … transactions, and future ones" (unticked by default). Your own choices are never overwritten.
 - **Typography:** the Mac's own rounded system font (no extra font files). **Colors:** sky, sun, grass, clay, ink; chunky outlines and offset shadows.

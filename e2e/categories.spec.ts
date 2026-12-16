@@ -93,7 +93,7 @@ test('add, use, rename, hide and show again a category of our own, with its icon
   await row(page, 'Kids Care').getByRole('button', { name: 'Change' }).click();
   await expect(row(page, 'Kids Care')).toContainText('1 rule still sorts new transactions into it');
   await row(page, 'Kids Care').getByRole('button', { name: 'Hide Kids Care' }).click();
-  const hidden = page.getByRole('region', { name: 'Hidden (2)' });
+  const hidden = page.getByRole('region', { name: 'Hidden (1)' });
   await expect(hidden.locator('[data-category="Kids Care"]')).toContainText('3 transactions');
   await home(page);
   await expect(page.locator('.dash-bar', { hasText: 'Kids Care' })).toBeVisible();
@@ -107,23 +107,20 @@ test('add, use, rename, hide and show again a category of our own, with its icon
 
   // Shown again, it's offered again.
   await openCategories(page);
-  await page.getByRole('region', { name: 'Hidden (2)' }).locator('[data-category="Kids Care"]').getByRole('button', { name: 'Show again' }).click();
+  await page.getByRole('region', { name: 'Hidden (1)' }).locator('[data-category="Kids Care"]').getByRole('button', { name: 'Show again' }).click();
   await expect(page.getByRole('region', { name: 'Spending' }).locator('[data-category="Kids Care"]')).toBeVisible();
   await openList(page);
   await coffee(page).first().click();
   await expect(panel(page).getByRole('button', { name: 'Kids Care' })).toBeVisible();
 });
 
-test('built-in hidden categories can be shown again, and an unused category of our own can be deleted', async ({ page }) => {
+test('Personal Care is offered from the start, and an unused category of our own can be deleted', async ({ page }) => {
   await householdWith(page, ['checking-2026-03.pdf']);
   await page.getByRole('button', { name: 'Categories', exact: true }).click();
-  // Only Personal Care is hidden; the four retired built-ins are gone.
-  const hidden = page.getByRole('region', { name: 'Hidden (1)' });
-  await expect(hidden.locator('li')).toHaveCount(1);
-  for (const name of ['Childcare & School', 'Kids & Family', 'Insurance', 'Taxes']) await expect(row(page, name)).toHaveCount(0);
-  await hidden.locator('[data-category="Personal Care"]').getByRole('button', { name: 'Show again' }).click();
+  // Nothing is hidden at first; the four retired built-ins are gone.
   await expect(page.getByRole('region', { name: 'Spending' }).locator('[data-category="Personal Care"] .category-chip')).toHaveText('💈 Personal Care');
   await expect(page.getByRole('region', { name: 'Hidden (0)' })).toContainText('Nothing is hidden.');
+  for (const name of ['Childcare & School', 'Kids & Family', 'Insurance', 'Taxes']) await expect(row(page, name)).toHaveCount(0);
 
   // A new icon for a built-in category.
   const pets = page.getByRole('region', { name: 'Spending' }).locator('[data-category="Pets"]');

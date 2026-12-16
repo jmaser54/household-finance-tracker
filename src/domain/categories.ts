@@ -5,10 +5,10 @@ import type { Category } from './types';
  * one of money coming in, and transfers kept apart (PROJECT_PRINCIPLES.md §11).
  *
  * Built-in ids never change, so transactions, rules and backups keep working.
- * Some built-in categories are hidden from pickers (`hidden`) but stay valid:
- * anything already in them keeps counting under them, and they can be shown
- * again later. Subcategories are hidden too; reports fold them into their
- * parent (e.g. Rent & Mortgage counts as Home).
+ * Subcategories are hidden from pickers (`hidden`) but stay valid: anything
+ * already in them keeps counting, and reports fold them into their parent
+ * (e.g. Rent & Mortgage counts as Home). The household can hide and show
+ * other categories itself (`setByHousehold`).
  */
 type Seed = Omit<Category, 'builtIn'>;
 
@@ -31,6 +31,7 @@ const SEEDS: Seed[] = [
   expense('exp.transport', 'Transportation'),
   expense('exp.shopping', 'Shopping'),
   expense('exp.health', 'Health'),
+  expense('exp.personal', 'Personal Care'),
   expense('exp.entertainment', 'Entertainment'),
   expense('exp.travel', 'Travel'),
   expense('exp.pets', 'Pets'),
@@ -48,8 +49,6 @@ const SEEDS: Seed[] = [
   expense('exp.transport.auto', 'Car Payment & Upkeep', { parentId: 'exp.transport', ...hidden }),
   expense('exp.transport.transit', 'Transit, Parking & Rides', { parentId: 'exp.transport', ...hidden }),
 
-  // Not in the list for now; kept so it can come back (id and data intact)
-  expense('exp.personal', 'Personal Care', hidden),
 
   // Money coming in, never mixed into the spending list
   income('inc.employment', 'Paychecks'),

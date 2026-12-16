@@ -95,7 +95,9 @@ describe('adding a category', () => {
     const ledger = household();
     expect(problem(addCategory(ledger, { name: 'groceries ', kind: 'expense' }, newId))).toBe('same_name');
     expect(problem(addCategory(ledger, { name: 'PAYCHECKS', kind: 'income' }, newId))).toBe('same_name');
-    expect(problem(addCategory(ledger, { name: 'Personal care', kind: 'expense' }, newId))).toBe('same_name_hidden');
+    const travelHidden = ok(setCategoryHidden(ledger, 'exp.travel', true)).ledger;
+    expect(problem(addCategory(travelHidden, { name: 'travel', kind: 'expense' }, newId))).toBe('same_name_hidden');
+    expect(problem(addCategory(ledger, { name: 'Personal care', kind: 'expense' }, newId))).toBe('same_name');
     // The retired built-in names are free to use for the household's own.
     for (const name of ['Childcare & School', 'Kids & Family', 'Insurance', 'Taxes']) {
       expect(ok(addCategory(ledger, { name, kind: 'expense' }, newId)).category.builtIn, name).toBe(false);
@@ -162,17 +164,18 @@ describe('hiding and showing a category', () => {
     valid(hidden);
   });
 
-  it('shows it again later, also through app updates; the built-in hidden Personal Care can be shown', () => {
+  it('shows it again later, also through app updates; Personal Care is offered by default and can be hidden too', () => {
     const hidden = ok(setCategoryHidden(household(), 'exp.travel', true)).ledger;
     expect(get(upgradeLedger(valid(hidden)), 'exp.travel')?.hidden).toBe(true);
     const shown = ok(setCategoryHidden(hidden, 'exp.travel', false)).ledger;
     expect(get(shown, 'exp.travel')?.hidden).toBeUndefined();
     expect(get(upgradeLedger(valid(shown)), 'exp.travel')?.hidden).toBeUndefined();
 
-    const personal = ok(setCategoryHidden(household(), 'exp.personal', false)).ledger;
+    expect(get(household(), 'exp.personal')?.hidden).toBeUndefined();
+    expect(problem(setCategoryHidden(household(), 'exp.personal', false))).toBe('unchanged');
+    const personal = ok(setCategoryHidden(household(), 'exp.personal', true)).ledger;
     const reopened = upgradeLedger(valid(personal));
-    expect(get(reopened, 'exp.personal')).toMatchObject({ name: 'Personal Care', builtIn: true });
-    expect(get(reopened, 'exp.personal')?.hidden).toBeUndefined();
+    expect(get(reopened, 'exp.personal')).toMatchObject({ name: 'Personal Care', builtIn: true, hidden: true });
   });
 
   it("hides the household's own categories, and refuses a no-op", () => {

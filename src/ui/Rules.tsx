@@ -21,10 +21,16 @@ import {
   type RuleProblem,
 } from '../review/rules';
 import type { LedgerDocument } from '../storage/ledger';
+import { newId } from '../import/ids';
+import { addCategory, type CategoryProblem, type OwnKind } from '../review/categories';
 import { lookFor, shownCategory } from './categoryLook';
+import { NewCategoryDialog, type NewCategoryInput } from './NewCategory';
 import { dateLabel } from './labels';
 import type { SaveState } from './saveQueue';
 import { CategoryChip } from './Transactions';
+
+/** The picker's "+ New category" entry; never a category id (those are built-in ids or `own.<uuid>`). */
+const NEW_CATEGORY = 'new-category';
 
 const PROBLEM: Record<RuleProblem, string> = {
   not_found: "This rule couldn't be found.",
@@ -201,6 +207,7 @@ function RuleDetail({
   const [categoryId, setCategoryId] = useState(rule.set.categoryId ?? '');
   const [problem, setProblem] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
   const [chosen, setChosen] = useState<Set<Id>>(new Set());
   const [pending, setPending] = useState<Pending>(null);
   const deleted = Boolean(rule.deletedAt);
@@ -209,6 +216,19 @@ function RuleDetail({
   const nameChanged = name.trim() !== rule.match.text;
   const categoryChanged = categoryId !== ruleCategory;
   const pickable = categories.filter((c) => !c.hidden || c.id === ruleCategory);
+  // "+ New category": the same dialog and addCategory as the transaction panel.
+  // The new category becomes this rule's choice in the form; saving the rule
+  // is still the person's own step, with its explanation shown first.
+  const current = categories.find((c) => c.id === categoryId);
+  const newKind: OwnKind =
+    current?.kind === 'income' || (current?.kind !== 'expense' && rule.match.direction === 'in') ? 'income' : 'expense';
+  const create = (input: NewCategoryInput): CategoryProblem | null => {
+    const result = addCategory(ledger, input, newId);
+    if ('problem' in result) return result.problem;
+    onChange(result.ledger);
+    setCategoryId(result.category.id);
+    return null;
+  };
 
   const save = () => {
     const result = editRule(ledger, rule.id, { name, categoryId }, new Date());
@@ -295,7 +315,17 @@ function RuleDetail({
             </label>
             <label class="detail-field">
               Category
-              <select value={categoryId} onChange={(e) => setCategoryId(e.currentTarget.value)}>
+              <select
+                value={categoryId}
+                onChange={(e) => {
+                  const value = e.currentTarget.value;
+                  if (value === NEW_CATEGORY) {
+                    // Keep showing the current choice until a new category exists.
+                    e.currentTarget.value = categoryId;
+                    setAdding(true);
+                  } else setCategoryId(value);
+                }}
+              >
                 {(['expense', 'income', 'transfer'] as const).map((kind) => (
                   <optgroup key={kind} label={kind === 'expense' ? 'Spending' : kind === 'income' ? 'Money in' : 'Moved between your accounts'}>
                     {pickable
@@ -308,9 +338,11 @@ function RuleDetail({
                       ))}
                   </optgroup>
                 ))}
+                <option value={NEW_CATEGORY}>＋ New category…</option>
               </select>
             </label>
           </div>
+          {adding && <NewCategoryDialog initialKind={newKind} onCreate={create} onClose={() => setAdding(false)} />}
           {(nameChanged || categoryChanged) && (
             <div class="rule-explain" role="note">
               <p>If you save:</p>

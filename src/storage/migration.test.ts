@@ -25,9 +25,10 @@ const t = (id: string, extra: Partial<Transaction> & Pick<Transaction, 'amountCe
   ...extra,
 });
 
-/** The categories as versions 1 to 3 saved them: today's, plus the four built-ins retired in version 4. */
+/** The categories as versions 1 to 3 saved them: today's (with Personal Care hidden), plus the four built-ins retired in version 4. */
 const OLD_DEFAULTS: Category[] = [
-  ...DEFAULT_CATEGORIES.map((c) => ({ ...c })),
+  // Personal Care was hidden until version 4's app offered it again.
+  ...DEFAULT_CATEGORIES.map((c) => (c.id === 'exp.personal' ? { ...c, hidden: true } : { ...c })),
   { id: 'exp.childcare_school', name: 'Childcare & School', kind: 'expense', builtIn: true, prominent: true, hidden: true },
   { id: 'exp.kids', name: 'Kids & Family', kind: 'expense', builtIn: true, hidden: true },
   { id: 'exp.insurance', name: 'Insurance', kind: 'expense', builtIn: true, hidden: true },
@@ -92,7 +93,8 @@ describe('opening data saved by version 1', () => {
     const opened = parseLedger(V1_JSON);
     expect(opened.schemaVersion).toBe(SCHEMA_VERSION);
     expect({ ...opened, schemaVersion: 1, categories: OLD_DEFAULTS }).toEqual(V1);
-    expect(opened.categories).toEqual(DEFAULT_CATEGORIES);
+    // Opening also offers Personal Care again, as the household never hid it itself.
+    expect(upgradeLedger(opened).categories).toEqual(DEFAULT_CATEGORIES);
     // The app's on-open upgrade doesn't touch any of it either.
     expect(upgradeLedger(opened).transactions).toEqual(V1.transactions);
   });
@@ -160,13 +162,13 @@ describe('opening data saved by version 2', () => {
   });
 
   it("keeps the household's own categories, icons and renamed or hidden built-ins through saves, restarts, app updates and a backup restore", async () => {
-    let ledger = parseLedger(JSON.stringify(V2));
+    let ledger = upgradeLedger(parseLedger(JSON.stringify(V2))); // as the app opens it
     const own = ok(addCategory(ledger, { name: 'Childcare', kind: 'expense', icon: '🧒' }, () => 'cc'));
     ledger = own.ledger;
     ledger = setCategory(ledger, 't-user', own.category.id, { now: new Date('2026-12-16T10:00:00Z'), newId: () => 'r', alsoOthers: false }).ledger;
     ledger = ok(renameCategory(ledger, 'exp.dining', 'Restaurants')).ledger;
     ledger = ok(setCategoryHidden(ledger, 'exp.travel', true)).ledger;
-    ledger = ok(setCategoryHidden(ledger, 'exp.personal', false)).ledger;
+    ledger = ok(setCategoryHidden(ledger, 'exp.personal', true)).ledger;
     ledger = ok(setCategoryIcon(ledger, 'exp.groceries', '🍼')).ledger;
 
     const vault = memoryBackend();
@@ -178,7 +180,7 @@ describe('opening data saved by version 2', () => {
     expect(get('own.cc')).toMatchObject({ name: 'Childcare', kind: 'expense', icon: '🧒', builtIn: false });
     expect(get('exp.dining')?.name).toBe('Restaurants');
     expect(get('exp.travel')?.hidden).toBe(true);
-    expect(get('exp.personal')?.hidden).toBeUndefined();
+    expect(get('exp.personal')?.hidden).toBe(true);
     expect(get('exp.groceries')?.icon).toBe('🍼');
     expect(reopened.transactions.find((x) => x.id === 't-user')?.classification.categoryId).toBe('own.cc');
 

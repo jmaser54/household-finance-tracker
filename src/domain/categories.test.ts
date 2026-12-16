@@ -12,7 +12,7 @@ describe('the category list', () => {
 
   it('shows the household\'s plain-English spending list, plus Uncategorized', () => {
     expect(visible('expense')).toEqual([
-      'Home', 'Bills & Utilities', 'Groceries', 'Eating Out', 'Transportation', 'Shopping', 'Health',
+      'Home', 'Bills & Utilities', 'Groceries', 'Eating Out', 'Transportation', 'Shopping', 'Health', 'Personal Care',
       'Entertainment', 'Travel', 'Pets', 'Gifts & Giving', 'Fees', 'Cash', 'Other', 'Uncategorized',
     ]);
   });
@@ -28,8 +28,10 @@ describe('the category list', () => {
     expect(byId.get('xfer.internal')?.kind).toBe('transfer');
   });
 
-  it('keeps Personal Care hidden so it can come back, and no longer has the four retired categories', () => {
-    expect(byId.get('exp.personal')).toMatchObject({ kind: 'expense', hidden: true });
+  it('offers Personal Care by default, and no longer has the four retired categories', () => {
+    expect(byId.get('exp.personal')).toEqual({ id: 'exp.personal', name: 'Personal Care', kind: 'expense', builtIn: true });
+    // Only subcategories start hidden.
+    expect(DEFAULT_CATEGORIES.filter((c) => c.hidden).every((c) => c.parentId !== undefined)).toBe(true);
     for (const id of RETIRED_BUILT_IN_CATEGORIES.keys()) expect(byId.has(id), id).toBe(false);
     expect(DEFAULT_CATEGORIES.some((c) => c.prominent)).toBe(false);
   });
@@ -66,10 +68,20 @@ describe('refreshing an existing household\'s built-in categories', () => {
     const get = (id: string) => refreshed.find((c) => c.id === id);
     expect(get('exp.housing')?.name).toBe('Home');
     expect(get('exp.housing.utilities')?.parentId).toBe('exp.bills');
-    expect(get('exp.personal')).toMatchObject({ name: 'Personal Care', hidden: true });
+    expect(get('exp.personal')).toMatchObject({ name: 'Personal Care' });
+    expect(get('exp.personal')?.hidden).toBeUndefined();
     expect(get('inc.employment')?.name).toBe('Paychecks');
     expect(get('custom.1')).toEqual(older[4]);
     for (const c of DEFAULT_CATEGORIES) expect(get(c.id), c.id).toBeDefined();
+  });
+
+  it('shows Personal Care to a household that has it hidden as earlier versions set it up, but not if they hid it themselves', () => {
+    const asSaved: Category = { id: 'exp.personal', name: 'Personal Care', kind: 'expense', builtIn: true, hidden: true };
+    const shown = refreshBuiltInCategories([...DEFAULT_CATEGORIES.filter((c) => c.id !== 'exp.personal'), asSaved]);
+    expect(shown.find((c) => c.id === 'exp.personal')?.hidden).toBeUndefined();
+    const theirs: Category = { ...asSaved, setByHousehold: { hidden: true } };
+    const kept = refreshBuiltInCategories([...DEFAULT_CATEGORIES.filter((c) => c.id !== 'exp.personal'), theirs]);
+    expect(kept.find((c) => c.id === 'exp.personal')).toMatchObject({ hidden: true, setByHousehold: { hidden: true } });
   });
 
   it('changes nothing when already current', () => {
