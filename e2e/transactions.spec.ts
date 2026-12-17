@@ -119,11 +119,17 @@ test('sorting keeps the category list where it was scrolled', async ({ page }) =
   });
   const before = await scrollTop();
   expect(before).toBeGreaterThan(100);
+  const onScreen = async () => (await shopping.boundingBox())!.y;
+  const placeBefore = await onScreen();
 
   // Choosing a category opens the next one waiting, in the same panel, scrolled where it was.
+  // The lines above the categories can differ in height from one transaction to the next
+  // (and Chromium may nudge the scroll to keep the list steady), so allow a little movement;
+  // the bug was a jump all the way back to the top.
   await shopping.click();
   await expect(panel(page)).toContainText('From your statement: EXAMPLE GIFT SHOP');
-  expect(Math.abs((await scrollTop()) - before)).toBeLessThanOrEqual(1);
+  expect(await scrollTop()).toBeGreaterThan(before - 60);
+  expect(Math.abs((await onScreen()) - placeBefore)).toBeLessThanOrEqual(60);
   // The next transaction starts fresh: its own name, no note, nothing ticked.
   await expect(panel(page).getByLabel('Name')).not.toHaveValue('Example Bookstore');
   await expect(panel(page).getByLabel('Note')).toHaveValue('');
