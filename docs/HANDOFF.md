@@ -2,7 +2,7 @@
 
 A plain-language summary of everything built so far, the decisions behind it, and where things live. Written so a separate planning conversation (e.g. ChatGPT) can carry the product strategy, while coding continues with Claude Code in this repository.
 
-Last updated: 2026-12-17, after the household's own categories were built (latest feature commit `78d79af`). The default branch is `claude/hopeful-mayer-8vdcyy`; there is no `main`.
+Last updated: 2026-12-16, after the household's own categories were built (latest feature commit `78d79af`). The default branch is `claude/hopeful-mayer-8vdcyy`; there is no `main`.
 
 ---
 
@@ -78,7 +78,7 @@ These come from `PROJECT_PRINCIPLES.md`, which is the official source of truth. 
 - **Default branch:** `claude/hopeful-mayer-8vdcyy`. It holds all work so far and is the repository's default; there is no `main`, and the branches are deliberately left as they are. New work is done on its own `claude/…` branch and brought in as a pull request to the default branch, once approved.
 - **Visibility:** the repository is public (code and synthetic fixtures only). Making it private is under consideration; see §8.
 - **Key documents in the repo:**
-  - `PROJECT_PRINCIPLES.md`: **the source of truth** (requirements, money rules, decisions, change log). Currently v2.18; its change log records every requirement change.
+  - `PROJECT_PRINCIPLES.md`: **the source of truth** (requirements, money rules, decisions, change log). Currently v2.19; its change log records every requirement change.
   - `docs/ARCHITECTURE.md`: how it's built, the phase plan (§12), and the go-live checklist (§14).
   - `docs/HANDOFF.md`: this file.
   - `CLAUDE.md`: rules Claude Code follows in this repo.
@@ -129,7 +129,7 @@ These come from `PROJECT_PRINCIPLES.md`, which is the official source of truth. 
 - **No paid code signing**, so macOS warns on first launch of each new build.
 - **The passphrase can't be recovered.** Keep backups and the passphrase safe.
 - **Opening a backup with the standalone `age` tool has not been tested.** It should work, because backups use the standard format, but neither CI nor the household has confirmed it yet (go-live checklist, `docs/ARCHITECTURE.md` §14).
-- **Two checks are described in the principles but not run by CI today** (deferred by the household on 2026-12-17): checking the Rust crates against the RustSec advisory database, and decrypting app-made files with the independent `age` tool. See `docs/ARCHITECTURE.md` §11.
+- **Two checks are described in the principles but not run by CI today** (deferred by the household on 2026-12-16): checking the Rust crates against the RustSec advisory database, and decrypting app-made files with the independent `age` tool. See `docs/ARCHITECTURE.md` §11.
 - **Private repository:** if the repository is made private, CI and the Mac build keep working, but GitHub then charges Actions time against the account's monthly allowance, and the Mac job is the expensive part. See `docs/ARCHITECTURE.md` §12.
 
 ## 9. How to work across the two AIs
