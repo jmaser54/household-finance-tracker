@@ -2,7 +2,7 @@
 
 **Status:** Canonical, living source of truth for product, privacy, security, and financial-correctness requirements.
 **Supersedes:** `docs/reference/household-finance-product-and-security-principles.md`, kept for history only. Do not edit it or develop against it.
-**Last reviewed:** 2026-12-16 (v2.18: Personal Care offered by default; new categories from the rule picker too; data schema version 4)
+**Last reviewed:** 2026-12-17 (v2.19: documentation brought in line with what CI actually checks; no requirement or code change)
 
 ## How to use this document
 
@@ -87,7 +87,8 @@ This applies to everything the project produces: the running app, its data files
 
 - Minimize dependencies. Nothing is loaded from the internet at runtime: everything ships inside the app.
 - Every dependency that can read statements, transactions or keys (PDF parser, encryption library) is reviewed and recorded in `docs/ARCHITECTURE.md` §13. The record covers its purpose, version, and assurance level.
-- Pin exact versions. Use `package-lock.json` and `npm ci` with install scripts disabled, and commit `Cargo.lock`. Check Rust crates against the RustSec advisory database in CI. Pin GitHub Actions to commit SHAs.
+- Pin exact versions. Use `package-lock.json` and `npm ci` with install scripts disabled, and commit `Cargo.lock`. Pin GitHub Actions to commit SHAs.
+- Checking Rust crates against the RustSec advisory database in CI is intended but **not done today**: the household deferred it on 2026-12-17 (`docs/ARCHITECTURE.md` §11). Until it is added, never claim that dependencies are checked for known advisories.
 - Prefer mature releases for anything that touches data.
 
 ### 3.4 Source control, CI, and AI tooling
@@ -480,13 +481,16 @@ Tests were mutation-checked: a rule was deliberately broken and a test confirmed
 - Browser tests (Chromium, and WebKit in macOS CI), recording every request, CSP violation and console message while three statements are read, reviewed and added: **no request beyond the app's own files, no violations, no console output**. Also re-import, overlap, scanned and letter files, a balance mismatch that can't be added, rows left out, and cancel.
 - Inside the packaged, sandboxed Mac app (macOS CI, Intel and Apple Silicon): a synthetic statement imported through the real UI, then recognised as already added on the next run. The saved data file is encrypted and shows none of the statement's text.
 
+**Not checked in CI today, so no claims may be made about these yet** (deferred by the household, 2026-12-17; `docs/ARCHITECTURE.md` §11):
+- Rust dependencies against the RustSec advisory database;
+- decrypting the app's data file or backups with the independent `age` tool. The tests confirm the standard age header and no plaintext, decrypting only with the app's own `age` crate.
+
 **Not yet implemented, so no claims may be made about these yet:**
 - changing the passphrase,
 - reopening the pre-restore copy from within the app,
 - the real macOS save and open panels (not clickable in CI; first exercised on the household Mac),
 - reading the household's real statement layouts (confirmed only by trying them on the household Mac),
-- categorization,
-- the dashboard over real data.
+- categorization and the dashboard over real data (both are built and tested on synthetic data; their accuracy on the household's own statements is confirmed only on the household Mac).
 
 ## 16. Residual risks
 
@@ -523,6 +527,11 @@ These remain after mitigation. The app's help text must describe them honestly.
 | D6 | Updates | Manual: install a newer build. Any update check needs approval (§3.1). |
 
 ## Change log
+
+- **2026-12-17, v2.19.** Documentation corrected to match the implementation, at the household's request. No requirement, code, workflow or data change.
+  - §3.3 and §15: CI does not check Rust crates against RustSec, and does not decrypt app-made files with the independent `age` tool. Both were described as if they ran. The household deferred adding them; until then no claim rests on them.
+  - §15: categorization is implemented; only its accuracy on real statements is confirmed on the household Mac.
+  - README, `docs/HANDOFF.md` and `docs/ARCHITECTURE.md` updated: current status, default branch `claude/hopeful-mayer-8vdcyy` (no `main`), schema version 4, and what a private repository would mean for CI.
 
 - **2026-12-16, v2.18.** Personal Care is offered by default rather than hidden (no schema change: the refresh on opening shows it unless the household hid it itself). "+ New category" also in the rule editor's category picker. The four retired categories are handled exactly as in v2.17.
 

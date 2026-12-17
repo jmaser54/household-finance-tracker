@@ -2,7 +2,7 @@
 
 Companion to [`PROJECT_PRINCIPLES.md`](../PROJECT_PRINCIPLES.md). The principles say *what must be true*; this file says *how*. If they disagree, the principles win and this file gets fixed.
 
-**Status (2026-12-15):** Phases A (Mac app shell), B (encrypted storage, lock and unlock), C (encrypted backup and restore), D (PDF statement import and review), E1 (see and sort) and E2 (the month dashboard) are implemented. Anything not marked *done* is still a plan.
+**Status (2026-12-17):** Phases A (Mac app shell), B (encrypted storage, lock and unlock), C (encrypted backup and restore), D (PDF statement import and review), E1 (see and sort) and E2 (the month dashboard) are implemented, as are category rules management (§9c) and the household's own categories with icons (§9d). Anything not marked *done* is still a plan. Where this file describes a check, §11 says which ones CI actually runs.
 
 ## 1. Shape of the app
 
@@ -38,12 +38,12 @@ Companion to [`PROJECT_PRINCIPLES.md`](../PROJECT_PRINCIPLES.md). The principles
 | Updates | Manual: install a newer build | No network code at all |
 | Getting it onto the Mac | Built in GitHub Actions on macOS; download and open (§12) | No paid signing; no toolchain needed on your Mac |
 
-**Retired:** GitHub Pages hosting and its deploy workflow, the dedicated-origin plan (D1), IndexedDB, and the earlier browser-side Argon2 (`@noble/hashes`) recommendation. The Pages deploy workflow will be deleted in Phase A.
+**Retired:** GitHub Pages hosting and its deploy workflow, the dedicated-origin plan (D1), IndexedDB, and the earlier browser-side Argon2 (`@noble/hashes`) recommendation. The Pages deploy workflow was deleted in Phase A; `.github/workflows/ci.yml` is the only workflow.
 
 ## 3. What is reused
 
-- **Unchanged:**
-  - `src/domain/*` and its 92 unit tests;
+- **Unchanged** (at the time of Phase A):
+  - `src/domain/*` and its unit tests;
   - the Preact UI and styles;
   - `index.html` with its CSP;
   - the source guard, build-output and repo-hygiene checks;
@@ -102,8 +102,8 @@ This was shown by re-signing copies of one CI-only smoke build with each entitle
 - Every backup can be opened with a well-known independent tool, which is the strongest recovery story available.
 
 **Trade-offs and mitigations:**
-- **No confirmed audit of the `age` crate.** The format and the Go implementation are widely used and reviewed by the community, but that is not an audit. Interoperability tests (§11) show the formats match; they do not prove security.
-- **Larger dependency tree.** Mitigations: pin the exact version, run RustSec advisory checks in CI, record it in §13, and enable no optional features.
+- **No confirmed audit of the `age` crate.** The format and the Go implementation are widely used and reviewed by the community, but that is not an audit. Interoperability tests would show the formats match, not prove security; none are run yet (§11).
+- **Larger dependency tree.** Mitigations: pin the exact version (enforced by `check-desktop-config.mjs`), record it in §13, enable no optional features, and check for networking crates in CI. A RustSec advisory check in CI was planned but is **not run today** (§11).
 
 If you prefer the smallest dependency set, the RustCrypto option is the alternative, but then we would own a file format.
 
@@ -121,7 +121,7 @@ If you prefer the smallest dependency set, the RustCrypto option is the alternat
 **Limitations to state plainly:**
 - `age` does not hide a file's approximate size.
 - `age` has no notion of "who made this file": anyone with the passphrase can create a valid one.
-- No independent audit of the crate was found. Interoperability tests in Phase C check format compatibility, not security.
+- No independent audit of the crate was found. The Rust tests check that files start with the standard age header; they do not decrypt with an independent implementation, and that would show format compatibility, not security.
 
 **How it is used (*done*, Phase B; `src-tauri/src/vault.rs`, `src-tauri/src/commands.rs`):**
 - **Data file:** `ledger.age` holds the whole ledger as one JSON document, encrypted with the household passphrase.
@@ -389,7 +389,11 @@ The types live in `src/domain/types.ts` and the taxonomy in `src/domain/categori
   - restore validation failures change nothing;
   - an interrupted restore leaves current data intact;
   - the pre-restore copy is created.
-- **Interoperability:** in CI, files made by the app are decrypted with the Go `age` tool, and files made by `age` are decrypted by the app. This shows format compatibility; it is not an audit.
+- **Format:** the Rust tests check that the data file, its previous version, backups and the pre-restore copy start with the standard `age-encryption.org/v1` scrypt header and contain no plaintext. They are decrypted only by the app's own `age` crate.
+
+**Not run in CI today** (deferred by the household, 2026-12-17; adding either changes the workflow and needs approval):
+- **Independent `age` interoperability.** No CI step decrypts an app-made file with the reference `age` tool, or opens an `age`-made file in the app. Recovering a backup without the app is therefore expected, not verified (§7, go-live checklist §14).
+- **RustSec advisory check.** No CI step checks `Cargo.lock` against the RustSec advisory database (for example with `cargo audit` or `cargo deny`). Rust dependencies are limited, pinned and scanned for networking crates by `check-desktop-config.mjs`, but known security advisories against them are not checked automatically.
 - **Lock and unlock:** the lock clears state, idle auto-lock fires, and saves are refused while locked.
 - **Migration:** schema migrations, each with a test.
 
@@ -409,11 +413,19 @@ Each phase is small, tested, pushed, and reviewed by you before the next starts.
 | **D. PDF import** *(done)* | pdf.js, parser interface, synthetic layouts, scanned-PDF detection, review screen, diagnostics | Import tests pass |
 | **E1. See and sort** *(done)* | Transaction list (search, month/category/account filters, ready to sort), side panel (category, name, note, "looks right", explicit "also for the others"), conservative starting guesses, plain-English categories, home scoreboard, background saving, failed statements can't be added | Tests pass, including WebKit 15.4 |
 | **E2. Dashboard** *(done)* | Month at a glance (latest full month, easy month switching), where it went and where it came from, drilldown to the list | Totals traceable; tests pass |
-| **E3. Polish** | Illustrations, custom category icons, friendly details | — |
+| **E3. Polish** | Illustrations, friendly details (custom category icons were built early, §9d) | — |
 | **F. Go-live** | Checklist in §14 | You import real statements, on your Mac only |
 
 **Getting the app onto your Mac** (no paid signing):
-- The repo is public, so I expect GitHub's macOS runners to be free. That is from my own knowledge and has not been checked from here.
+- The repo is public, and GitHub's standard runners are free for public repositories.
+- **If the repo is made private** (checked against GitHub's billing documentation, 2026-12-17; nothing here has been changed): the same workflow keeps working, with these limits:
+  - Actions time is charged against the account's monthly allowance: $12 of compute on GitHub Free, $18 on GitHub Pro. Each job is rounded up to a whole minute. A macOS runner costs about $0.062 a minute, about ten times Linux.
+  - The `macos-app` job takes about 12–16 minutes, so one push costs roughly $0.80–$1.00 (the three Linux jobs add a few cents). That is about 12 pushes a month on Free and about 18 on Pro.
+  - Without a payment method, Actions stop when the allowance is used up, until the next month. With one, extra use is billed, and a budget can cap it.
+  - Artifact storage is 500 MB on Free and 1 GB on Pro. Each app build is about 4 MB and is kept for 7 days, so this is not a constraint.
+  - Downloading the artifact needs a signed-in account with access to the repository.
+  - Residual risk 3's mitigation "CI builds from public source" (PROJECT_PRINCIPLES §16) would no longer hold as written.
+  - Ways to stay within the allowance, each a workflow or plan decision for the household: run the Mac build only on request or for chosen branches, upgrade the plan, or build on a Mac with `npm run app:build`.
 - CI builds one **universal** ad-hoc-signed `.app` (Intel + Apple Silicon, macOS 12 Monterey or later), zipped, and prints its SHA-256.
 - **Compatibility checks in CI:** both processor types are present; `LSMinimumSystemVersion` is 12.0, and each half of the binary is compiled for macOS 12.0 or earlier. The smoke test runs the Apple Silicon half natively and the Intel half under Rosetta.
   - *Not verifiable in CI:* a real Intel Mac, or macOS 12 itself. GitHub's runners are newer Apple Silicon Macs, so the first launch on the household Mac is the real Monterey test. The artifact is kept for 7 days and contains only code.
