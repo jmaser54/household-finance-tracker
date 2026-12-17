@@ -2,7 +2,7 @@
 
 A plain-language summary of everything built so far, the decisions behind it, and where things live. Written so a separate planning conversation (e.g. ChatGPT) can carry the product strategy, while coding continues with Claude Code in this repository.
 
-Last updated: 2026-12-16, after category rules management was built. Branch `claude/hopeful-mayer-8vdcyy`.
+Last updated: 2026-12-16, after the household's own categories were built (latest feature commit `78d79af`). The default branch is `claude/hopeful-mayer-8vdcyy`; there is no `main`.
 
 ---
 
@@ -63,19 +63,22 @@ These come from `PROJECT_PRINCIPLES.md`, which is the official source of truth. 
 ## 5. What the app does today (user's view)
 
 1. **Unlock** with the household passphrase (auto-locks after 15 minutes idle).
-2. **Home:** a "Your money" scoreboard (how many transactions, how many ready to sort), "Add more statements", and "Backups".
+2. **Home** is the **month dashboard** once anything is imported (see §7): money in, money out, left over, where it went, where it came from, and comparisons. Before the first import it shows an example with made-up numbers and a place to add statements. The footer leads to ready to sort, all transactions, add statements, backups, *Category rules* and *Categories*.
 3. **Add statements:** pick PDFs → the app reads them → a review screen shows every transaction per account, whether it reconciled, duplicates already added, and lines it left out → **Add**.
 4. **Your transactions:** newest first, by day; search by name or amount; filter by month, category, account; "Only ready to sort".
 5. **Click a transaction:** pick a category from big colored buttons, rename it (the original statement text is always kept), add a note, or "Looks right" for a flagged guess. While sorting, the next one opens automatically.
-6. **Backups:** make an encrypted backup file; restore it later with the passphrase.
+6. **Category rules:** see every "also" rule, what it sorted, edit or delete it (future imports only), and separately correct past transactions it sorted after a preview.
+7. **Categories:** add your own Spending or Money in categories with an emoji icon, rename or hide any category (except the protected ones), and delete only one of your own that was never used. "+ New category" also works while sorting and in the rule editor.
+8. **Backups:** make an encrypted backup file; restore it later with the passphrase.
 
 ## 6. Where everything is stored
 
 ### The code (GitHub)
 - **Repository:** `github.com/jmaser54/household-finance-tracker`.
-- **Working branch:** `claude/hopeful-mayer-8vdcyy` (all work so far; not merged into `main`).
+- **Default branch:** `claude/hopeful-mayer-8vdcyy`. It holds all work so far and is the repository's default; there is no `main`, and the branches are deliberately left as they are. New work is done on its own `claude/…` branch and brought in as a pull request to the default branch, once approved.
+- **Visibility:** the repository is public (code and synthetic fixtures only). Making it private is under consideration; see §8.
 - **Key documents in the repo:**
-  - `PROJECT_PRINCIPLES.md`: **the source of truth** (requirements, money rules, decisions, change log). Currently v2.13.
+  - `PROJECT_PRINCIPLES.md`: **the source of truth** (requirements, money rules, decisions, change log). Currently v2.19; its change log records every requirement change.
   - `docs/ARCHITECTURE.md`: how it's built, the phase plan (§12), and the go-live checklist (§14).
   - `docs/HANDOFF.md`: this file.
   - `CLAUDE.md`: rules Claude Code follows in this repo.
@@ -89,7 +92,11 @@ These come from `PROJECT_PRINCIPLES.md`, which is the official source of truth. 
   - `tests/fixtures/synthetic/`: the **invented** test statements (never real ones).
 
 ### Builds (downloading the app)
-- Every push runs **GitHub Actions** (CI): tests, compatibility checks against old WebKit 15.4 (≈ the household Mac's engine) and 17.4, and a Mac build.
+- Every push runs **GitHub Actions** (CI), defined in `.github/workflows/ci.yml`:
+  - **verify** (Linux): type check, the TypeScript unit tests, the repository hygiene scan (no data files anywhere in Git history), synthetic fixture check, desktop configuration check (permissions, plugins, no networking crates), build, build-output privacy scan, and browser tests in Chromium;
+  - **WebKit 15.4 and 17.4**: every synthetic statement is imported in engines close to the household Mac's;
+  - **macos-app** (only if both WebKit jobs pass): Rust storage tests, browser tests in WebKit, a smoke test of the packaged, sandboxed app on Apple Silicon and Intel (via Rosetta), the release build, and checks of its signature, entitlements and open network connections.
+- CI passing is necessary but is **not** the household's approval: each build is approved only after it has been tried on the household Mac.
 - The finished Mac app is a downloadable **artifact** on the run's page (Actions tab → latest run → "Household-Money-macOS"), kept **7 days**, with a SHA-256 checksum to verify it. Install: unzip, move to Applications, first launch via System Settings → Privacy & Security → Open Anyway.
 
 ### The household's real data (only on the Mac)
@@ -117,10 +124,13 @@ These come from `PROJECT_PRINCIPLES.md`, which is the official source of truth. 
 
 - **Monterey's built-in web engine no longer gets Apple security updates.** The app limits exposure (no outside content, strict security policy, sandbox), but a newer macOS would remove this risk.
 - **Not proven yet with a second month of real statements.** That's the first real test of duplicate detection and matching card payments to checking.
-- **Category rules** are managed under *Category rules* (dashboard footer). Rules match a whole name exactly (ignoring capitals), not part of a name. The data is now schema version 2: an older build of the app will say the data was "saved by a newer version" rather than open it.
+- **Category rules** are managed under *Category rules* (dashboard footer). Rules match a whole name exactly (ignoring capitals), not part of a name. The data is now schema version 4 (version 4 retired four built-in categories, keeping any you had used as your own). An older build of the app will say the data was "saved by a newer version" rather than open it, so don't go back to an older build after opening your data with a newer one.
 - **Not built (on purpose):** splitting a transaction, merging names, budgets, forecasts, export, multiple users, Windows.
 - **No paid code signing**, so macOS warns on first launch of each new build.
 - **The passphrase can't be recovered.** Keep backups and the passphrase safe.
+- **Opening a backup with the standalone `age` tool has not been tested.** It should work, because backups use the standard format, but neither CI nor the household has confirmed it yet (go-live checklist, `docs/ARCHITECTURE.md` §14).
+- **Two checks are described in the principles but not run by CI today** (deferred by the household on 2026-12-16): checking the Rust crates against the RustSec advisory database, and decrypting app-made files with the independent `age` tool. See `docs/ARCHITECTURE.md` §11.
+- **Private repository:** if the repository is made private, CI and the Mac build keep working, but GitHub then charges Actions time against the account's monthly allowance, and the Mac job is the expensive part. See `docs/ARCHITECTURE.md` §12.
 
 ## 9. How to work across the two AIs
 
