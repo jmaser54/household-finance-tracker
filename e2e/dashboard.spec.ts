@@ -129,3 +129,18 @@ test('spending is compared with last month only when both months had the same ac
   await page.getByRole('button', { name: 'Previous month' }).click();
   await expect(compared).toHaveCount(0);
 });
+
+test('after adding statements that complete a newer month, the dashboard opens on it', async ({ page }) => {
+  await householdWith(page, ['checking-2026-03.pdf']);
+  await expect(month(page)).toHaveValue('2026-03');
+  await expect(page.getByRole('button', { name: 'Next month' })).toBeDisabled();
+
+  // April's statement, added from the dashboard: April is now the latest complete month.
+  await page.getByTestId('statement-input').setInputFiles('tests/fixtures/synthetic/checking-2026-04.pdf');
+  await expect(page.getByText('Reading…')).toHaveCount(0, { timeout: 20_000 });
+  await page.getByRole('button', { name: /^Add \d+ transactions$/ }).click();
+  await expect(page.locator('[data-screen=dashboard]')).toBeVisible();
+  await expect(month(page)).toHaveValue('2026-04');
+  await expect(badge(page)).toHaveText('✓ Complete month');
+  await expect(page.getByRole('button', { name: 'Previous month' })).toBeEnabled();
+});

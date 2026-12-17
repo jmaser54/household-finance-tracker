@@ -101,6 +101,46 @@ test('sorting: each choice opens the next one waiting, until all are sorted', as
   await expect(page.getByRole('button', { name: '0 ready to sort' })).toBeVisible();
 });
 
+test('sorting keeps the category list where it was scrolled', async ({ page }) => {
+  // Short enough that the side panel scrolls on its own.
+  await page.setViewportSize({ width: 1200, height: 640 });
+  await householdWith(page, ['card-2025-12.pdf']);
+  await page.getByRole('button', { name: '2 ready to sort' }).click();
+  await row(page, 'Example Bookstore').click();
+
+  const scrollTop = () => panel(page).evaluate((el) => el.scrollTop);
+  const room = await panel(page).evaluate((el) => el.scrollHeight - el.clientHeight);
+  expect(room).toBeGreaterThan(100);
+  // Scroll the panel so Shopping sits near its top, well below where the panel starts.
+  const shopping = panel(page).getByRole('button', { name: 'Shopping' });
+  await shopping.evaluate((button) => {
+    const el = button.closest('.detail-panel')!;
+    el.scrollTop += button.getBoundingClientRect().top - el.getBoundingClientRect().top - 40;
+  });
+  const before = await scrollTop();
+  expect(before).toBeGreaterThan(100);
+  const onScreen = async () => (await shopping.boundingBox())!.y;
+  const placeBefore = await onScreen();
+
+  // Choosing a category opens the next one waiting, in the same panel, scrolled where it was.
+  // The lines above the categories can differ in height from one transaction to the next
+  // (and Chromium may nudge the scroll to keep the list steady), so allow a little movement;
+  // the bug was a jump all the way back to the top.
+  await shopping.click();
+  await expect(panel(page)).toContainText('From your statement: EXAMPLE GIFT SHOP');
+  expect(await scrollTop()).toBeGreaterThan(before - 60);
+  expect(Math.abs((await onScreen()) - placeBefore)).toBeLessThanOrEqual(60);
+  // The next transaction starts fresh: its own name, no note, nothing ticked.
+  await expect(panel(page).getByLabel('Name')).not.toHaveValue('Example Bookstore');
+  await expect(panel(page).getByLabel('Note')).toHaveValue('');
+
+  // Picking a transaction from the list opens it at the top of the panel.
+  await page.getByRole('button', { name: /Only ready to sort/ }).click();
+  await row(page, 'Example Bookstore').click();
+  await expect(panel(page).getByLabel('Name')).toHaveValue('Example Bookstore');
+  expect(await scrollTop()).toBe(0);
+});
+
 test('a name and a note typed in quick succession are both kept', async ({ page }) => {
   await householdWith(page, ['checking-2026-03.pdf']);
   await page.getByRole('button', { name: 'All transactions' }).click();

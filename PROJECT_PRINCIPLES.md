@@ -2,7 +2,7 @@
 
 **Status:** Canonical, living source of truth for product, privacy, security, and financial-correctness requirements.
 **Supersedes:** `docs/reference/household-finance-product-and-security-principles.md`, kept for history only. Do not edit it or develop against it.
-**Last reviewed:** 2026-12-16 (v2.18: Personal Care offered by default; new categories from the rule picker too; data schema version 4)
+**Last reviewed:** 2026-12-17 (v2.20: the category list keeps its place while sorting; easier-to-see month arrows)
 
 ## How to use this document
 
@@ -523,6 +523,10 @@ These remain after mitigation. The app's help text must describe them honestly.
 | D6 | Updates | Manual: install a newer build. Any update check needs approval (§3.1). |
 
 ## Change log
+
+- **2026-12-17, v2.20.** Two small fixes. No requirement, calculation, data or security change; totals still come only from `summarize()`.
+  - Fixed: while sorting, each choice opened the next transaction with the side panel's category list scrolled back to the top. The panel now stays in place and keeps its scroll position; picking a transaction from the list still opens it at the top.
+  - The dashboard's previous and next month buttons are filled, raised and larger, so they're easier to notice. The dashboard still opens on the latest complete month, also after adding statements (now covered by a test).
 
 - **2026-12-16, v2.18.** Personal Care is offered by default rather than hidden (no schema change: the refresh on opening shows it unless the household hid it itself). "+ New category" also in the rule editor's category picker. The four retired categories are handled exactly as in v2.17.
 

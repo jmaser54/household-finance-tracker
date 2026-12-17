@@ -145,6 +145,14 @@ export function TransactionsScreen({
 }) {
   const [filters, setFilters] = useState<Filters>(initialFilters);
   const [selectedId, setSelectedId] = useState<Id | null>(null);
+  // Picking a row starts the panel afresh, at its top. When sorting opens the
+  // next one waiting, the same panel stays, scrolled where it was.
+  const [opened, setOpened] = useState(0);
+  const open = (id: Id) => {
+    if (id === selectedId) return;
+    setSelectedId(id);
+    setOpened((n) => n + 1);
+  };
   const shown = useMemo(() => filterTransactions(ledger, filters), [ledger, filters]);
   const toSort = useMemo(() => ledger.transactions.filter(isReadyToSort).length, [ledger]);
   const accounts = new Map(ledger.accounts.map((a) => [a.id, a]));
@@ -307,7 +315,7 @@ export function TransactionsScreen({
                         type="button"
                         class={`transaction-row${t.id === selectedId ? ' selected' : ''}${movement ? ' movement' : ''}`}
                         data-transaction-id={t.id}
-                        onClick={() => setSelectedId(t.id)}
+                        onClick={() => open(t.id)}
                       >
                         <span class="row-name">
                           {t.merchant}
@@ -327,7 +335,7 @@ export function TransactionsScreen({
 
         {selected && (
           <DetailPanel
-            key={selected.id}
+            key={opened}
             ledger={ledger}
             transaction={selected}
             categories={pickable}
@@ -343,16 +351,7 @@ export function TransactionsScreen({
   );
 }
 
-function DetailPanel({
-  ledger,
-  transaction: t,
-  categories,
-  accountName,
-  onClose,
-  onChooseCategory,
-  onCreateCategory,
-  onEdit,
-}: {
+type DetailProps = {
   ledger: LedgerDocument;
   transaction: Transaction;
   categories: Category[];
@@ -361,17 +360,17 @@ function DetailPanel({
   onChooseCategory: (categoryId: Id, alsoOthers: boolean) => void;
   onCreateCategory: (input: NewCategoryInput) => Category | CategoryProblem;
   onEdit: (change: (ledger: LedgerDocument) => LedgerDocument) => void;
-}) {
-  const [alsoOthers, setAlsoOthers] = useState(false);
-  const [name, setNameInput] = useState(t.merchant);
-  const [note, setNoteInput] = useState(t.note ?? '');
-  const [message, setMessage] = useState<string | null>(null);
-  const [newKind, setNewKind] = useState<OwnKind | null>(null);
+};
+
+/**
+ * The side panel. It stays in place while the next transaction opens in it
+ * (when sorting, each choice opens the next one waiting), so the category
+ * list keeps its scroll position. Rebuilding it, or even just its contents,
+ * would empty it for a moment and send it back to the top.
+ */
+function DetailPanel(props: DetailProps) {
+  const { onClose } = props;
   const panel = useRef<HTMLElement>(null);
-  const others = othersLike(ledger, t.id).length;
-  const current = shownCategory(ledger.categories, t.classification.categoryId);
-  const movement = t.kind === 'transfer' || t.kind === 'card_payment';
-  const rule = t.classification.source === 'rule' ? ledger.rules.find((r) => r.id === t.classification.ruleId) : undefined;
 
   // Focus moves to the panel once, when it opens. `onClose` is a new function on
   // every render of the list (each keystroke in the search, each save), so the
@@ -385,6 +384,51 @@ function DetailPanel({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
+
+  return (
+    <aside class="detail-panel" aria-label="Transaction details" tabIndex={-1} ref={panel}>
+      <button type="button" class="close-button" aria-label="Close" onClick={onClose}>
+        ×
+      </button>
+      <DetailContent {...props} />
+    </aside>
+  );
+}
+
+interface Draft {
+  id: Id;
+  name: string;
+  note: string;
+  alsoOthers: boolean;
+  message: string | null;
+  newKind: OwnKind | null;
+}
+const freshDraft = (t: Transaction): Draft => ({ id: t.id, name: t.merchant, note: t.note ?? '', alsoOthers: false, message: null, newKind: null });
+
+function DetailContent({
+  ledger,
+  transaction: t,
+  categories,
+  accountName,
+  onChooseCategory,
+  onCreateCategory,
+  onEdit,
+}: DetailProps) {
+  // What's being typed or ticked belongs to one transaction. When the next one
+  // opens in this panel it starts fresh, worked out here as it is drawn rather
+  // than by rebuilding the panel, which would lose its scroll position.
+  const [stored, setStored] = useState(() => freshDraft(t));
+  const { name, note, alsoOthers, message, newKind } = stored.id === t.id ? stored : freshDraft(t);
+  const update = (patch: Partial<Draft>) => setStored((s) => ({ ...(s.id === t.id ? s : freshDraft(t)), ...patch }));
+  const setAlsoOthers = (alsoOthers: boolean) => update({ alsoOthers });
+  const setNameInput = (name: string) => update({ name });
+  const setNoteInput = (note: string) => update({ note });
+  const setMessage = (message: string | null) => update({ message });
+  const setNewKind = (newKind: OwnKind | null) => update({ newKind });
+  const others = othersLike(ledger, t.id).length;
+  const current = shownCategory(ledger.categories, t.classification.categoryId);
+  const movement = t.kind === 'transfer' || t.kind === 'card_payment';
+  const rule = t.classification.source === 'rule' ? ledger.rules.find((r) => r.id === t.classification.ruleId) : undefined;
 
   const choose = (category: Category) => {
     const wasMovement = movement;
@@ -441,10 +485,7 @@ function DetailPanel({
   const flagged = t.needsReview && current && !current.id.endsWith('uncategorized');
 
   return (
-    <aside class="detail-panel" aria-label="Transaction details" tabIndex={-1} ref={panel}>
-      <button type="button" class="close-button" aria-label="Close" onClick={onClose}>
-        ×
-      </button>
+    <>
       <p class={`detail-amount${t.amountCents > 0 ? ' money-in' : ''}`}>{signedAmount(t.amountCents)}</p>
       <p class="detail-meta">
         {dayLabel(t.postedDate)} · {accountName}
@@ -530,6 +571,6 @@ function DetailPanel({
           }}
         />
       </label>
-    </aside>
+    </>
   );
 }
