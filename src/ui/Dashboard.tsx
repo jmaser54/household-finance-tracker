@@ -105,7 +105,7 @@ export function Dashboard({
           disabled={position <= 0}
           onClick={() => onMonth(months[position - 1]!)}
         >
-          ‹
+          <Chevron points="15 5 8 12 15 19" />
         </button>
         <label class="month-pick">
           <span class="visually-hidden">Month</span>
@@ -124,7 +124,7 @@ export function Dashboard({
           disabled={position === -1 || position >= months.length - 1}
           onClick={() => onMonth(months[position + 1]!)}
         >
-          ›
+          <Chevron points="9 5 16 12 9 19" />
         </button>
         {coverage.complete ? (
           <span class="coverage-badge coverage-complete" data-testid="coverage-badge">
@@ -253,6 +253,15 @@ export function Dashboard({
       </footer>
       {showBackups && <BackupCard {...backups} />}
     </main>
+  );
+}
+
+/** A bold arrow for the month buttons: the text arrows were too thin to notice. */
+function Chevron({ points }: { points: string }) {
+  return (
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false">
+      <polyline points={points} fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" />
+    </svg>
   );
 }
 
