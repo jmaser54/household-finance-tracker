@@ -41,11 +41,22 @@ test('opens on the latest complete month, and every number opens the transaction
   const cameFrom = page.getByRole('region', { name: 'Where it came from' });
   await expect(cameFrom.locator('.dash-bar-name').first()).toContainText('Paychecks');
 
-  // A category opens exactly the transactions it counts, with a total that matches the bar.
+  // A category opens in place exactly the transactions it counts, adding up to the bar.
   const went = page.getByRole('region', { name: 'Where it went' });
   const groceries = went.getByRole('button', { name: /^Groceries: / });
   const barDollars = cents((await groceries.locator('.dash-bar-value').textContent()) ?? '');
   await groceries.click();
+  await expect(groceries).toHaveAttribute('aria-expanded', 'true');
+  const panel = page.getByRole('region', { name: 'Groceries in March 2026' });
+  const lines = (await panel.locator('.bar-panel-value').allTextContents()).map((t) => cents(t.replace('−', '-')));
+  expect(lines.length).toBeGreaterThan(0);
+  const panelTotal = cents(((await panel.getByTestId('bar-panel-total').textContent()) ?? '').replace('−', '-'));
+  expect(lines.reduce((a, b) => a + b, 0)).toBe(panelTotal);
+  expect(Math.abs(panelTotal - barDollars)).toBeLessThanOrEqual(50); // the bar is rounded to whole dollars
+  await expect(page.locator('[data-screen=dashboard]')).toBeVisible();
+
+  // …and from there, the full list.
+  await panel.getByRole('button', { name: 'See all in Transactions ›' }).click();
   await expect(page.locator('[data-screen=transactions]')).toBeVisible();
   await expect(month(page)).toHaveValue('2026-03');
   await expect(page.getByRole('combobox', { name: 'Category' })).toHaveValue('exp.groceries');
@@ -56,7 +67,7 @@ test('opens on the latest complete month, and every number opens the transaction
   const rows = await page.locator('.transaction-row .row-amount').allTextContents();
   expect(rows.length).toBeGreaterThan(0);
   expect(-rows.map(cents).reduce((a, b) => a + b, 0)).toBe(totalCents);
-  expect(Math.abs(totalCents - barDollars)).toBeLessThanOrEqual(50); // the bar is rounded to whole dollars
+  expect(totalCents).toBe(panelTotal);
 
   // Back home, the same month is still shown.
   await tab(page, 'Home').click();

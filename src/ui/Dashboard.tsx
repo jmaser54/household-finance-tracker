@@ -1,19 +1,28 @@
 /**
  * Home, once there are transactions: one calendar month at a glance. What
  * came in, what went out and what was left over; where it went and where it
- * came from; and whether the month is complete. Every number opens the list
- * of transactions behind it.
+ * came from; and whether the month is complete. Every bar opens, in place,
+ * the transactions it counts, and from there the full list.
  */
 import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { IsoMonth } from '../domain/dates';
-import { formatRounded } from '../domain/money';
+import { formatExact, formatRounded, sumCents } from '../domain/money';
 import type { Category, Id } from '../domain/types';
-import { availableMonths, comparisons, dashboardMonth, type Bar, type Comparison } from '../dashboard/month';
+import {
+  availableMonths,
+  categoryLines,
+  comparisons,
+  dashboardMonth,
+  type Bar,
+  type CategoryLine,
+  type Comparison,
+} from '../dashboard/month';
 import { isReadyToSort } from '../review/edits';
 import type { LedgerDocument } from '../storage/ledger';
 import { lookFor } from './categoryLook';
 import { monthLabel, monthName, rangeLabel } from './labels';
+import './dashboard-expand.css';
 import type { Filters } from './Transactions';
 
 const percent = (share: number) => (share > 0 && share < 0.005 ? '<1%' : `${Math.round(share * 100)}%`);
@@ -31,6 +40,8 @@ export function Dashboard({
   ledger,
   month,
   onMonth,
+  expanded,
+  onExpand,
   onList,
   onStatements,
   notices,
@@ -38,9 +49,9 @@ export function Dashboard({
   ledger: LedgerDocument;
   month: IsoMonth;
   onMonth: (month: IsoMonth) => void;
-  /** The category shown expanded in place, if any. Not used yet. */
+  /** The category shown expanded in place, if any. */
   expanded?: Id | undefined;
-  /** Expands a category in place, or closes it (`null`). Not used yet. */
+  /** Expands a category in place, or closes it (`null`). */
   onExpand?: (id: Id | null) => void;
   /**
    * Opens the transaction list with these filters (the rest are cleared),
@@ -66,6 +77,7 @@ export function Dashboard({
   const name = monthName(month);
   const accountName = (id: Id) => ledger.accounts.find((a) => a.id === id)?.displayName ?? 'An account';
   const net = summary.netCashFlowCents;
+  const barProps = { ledger, month, expanded, onExpand: onExpand ?? (() => {}), onList, accountName };
 
   return (
     <main
@@ -185,9 +197,9 @@ export function Dashboard({
         ) : (
           <BarList
             bars={view.spending}
-            categories={ledger.categories}
-            onOpen={(categoryId) => onList({ month, view: 'spending', categoryId })}
+            kind="expense"
             what="spent"
+            {...barProps}
           />
         )}
       </section>
@@ -197,7 +209,7 @@ export function Dashboard({
         {view.income.length === 0 ? (
           <p class="hint">No money came in during {name}.</p>
         ) : (
-          <BarList bars={view.income} categories={ledger.categories} onOpen={(categoryId) => onList({ month, view: 'income', categoryId })} what="came in" />
+          <BarList bars={view.income} kind="income" what="came in" {...barProps} />
         )}
       </section>
 
@@ -267,53 +279,185 @@ function CoverageWarning({ children }: { children: ComponentChildren }) {
   );
 }
 
+/** More rows than this open with "Show all N". */
+const FIRST_ROWS = 25;
+const SHORT_DAY = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+/** "Mar 4" */
+const shortDay = (iso: string) => SHORT_DAY.format(new Date(`${iso}T12:00:00Z`));
+/** "$12.50", or "−$20.00" for money back. */
+const signed = (cents: number) => (cents < 0 ? `−${formatExact(-cents)}` : formatExact(cents));
+const barId = (categoryId: Id) => `bar-${categoryId}`;
+const panelId = (categoryId: Id) => `bar-panel-${categoryId}`;
+
 function BarList({
   bars,
-  categories,
-  onOpen,
+  kind,
   what,
+  ledger,
+  month,
+  expanded,
+  onExpand,
+  onList,
+  accountName,
 }: {
   bars: Bar[];
-  categories: readonly Category[];
-  onOpen: (categoryId: Id) => void;
+  kind: 'income' | 'expense';
   what: string;
+  ledger: LedgerDocument;
+  month: IsoMonth;
+  expanded: Id | undefined;
+  onExpand: (id: Id | null) => void;
+  onList: (filters: Partial<Filters>, selectedId?: Id) => void;
+  accountName: (id: Id) => string;
 }) {
   const largest = Math.max(...bars.map((b) => b.totalCents), 1);
   // When one row has "Sort these", every row keeps room for it, so the bars line up.
   const sortable = bars.some((b) => isUncategorized(b.categoryId));
+  const view = kind === 'income' ? 'income' : 'spending';
+  const close = (categoryId: Id) => {
+    onExpand(null);
+    document.getElementById(barId(categoryId))?.focus();
+  };
   return (
     <ul class="dash-bars">
       {bars.map((bar) => {
-        const look = lookFor(categories.find((c) => c.id === bar.categoryId));
+        const look = lookFor(ledger.categories.find((c) => c.id === bar.categoryId));
         const loose = isUncategorized(bar.categoryId);
+        const open = expanded === bar.categoryId;
         const width = `${(Math.max(0, bar.totalCents) / largest) * 100}%`;
+        const list = (selectedId?: Id) => onList({ month, view, categoryId: bar.categoryId }, selectedId);
         return (
-          <li key={bar.categoryId} class={`dash-bar${loose ? ' dash-bar-loose' : ''}`} style={{ '--hue': String(look.hue) }}>
-            <button
-              type="button"
-              class="dash-bar-button"
-              aria-label={`${bar.name}: ${formatRounded(bar.totalCents)} ${what}, ${percent(bar.share)}. Show these transactions`}
-              onClick={() => onOpen(bar.categoryId)}
-            >
-              <span class="dash-bar-name">
-                <span aria-hidden="true">{look.icon}</span> {bar.name}
-              </span>
-              <span class="dash-bar-track" aria-hidden="true">
-                <span class="dash-bar-fill" style={{ width }} />
-              </span>
-              <span class="dash-bar-value">{formatRounded(bar.totalCents)}</span>
-              <span class="dash-bar-share">{percent(bar.share)}</span>
-            </button>
-            {loose ? (
-              <button type="button" class="link-button sort-these" onClick={() => onOpen(bar.categoryId)}>
-                Sort these
+          <li key={bar.categoryId} class={`dash-bar-item${open ? ' dash-bar-open' : ''}`} style={{ '--hue': String(look.hue) }}>
+            <div class={`dash-bar${loose ? ' dash-bar-loose' : ''}`}>
+              <button
+                type="button"
+                id={barId(bar.categoryId)}
+                class="dash-bar-button"
+                aria-label={`${bar.name}: ${formatRounded(bar.totalCents)} ${what}, ${percent(bar.share)}. Show these transactions`}
+                aria-expanded={open}
+                aria-controls={panelId(bar.categoryId)}
+                onClick={() => onExpand(open ? null : bar.categoryId)}
+              >
+                <span class="dash-bar-name">
+                  <span aria-hidden="true">{look.icon}</span> {bar.name}
+                </span>
+                <span class="dash-bar-track" aria-hidden="true">
+                  <span class="dash-bar-fill" style={{ width }} />
+                </span>
+                <span class="dash-bar-value">{formatRounded(bar.totalCents)}</span>
+                <span class="dash-bar-share">{percent(bar.share)}</span>
+                <span class="dash-bar-chevron" aria-hidden="true">
+                  ▾
+                </span>
               </button>
-            ) : (
-              sortable && <span class="sort-these" aria-hidden="true" />
+              {loose ? (
+                <button type="button" class="link-button sort-these" onClick={() => list()}>
+                  Sort these
+                </button>
+              ) : (
+                sortable && <span class="sort-these" aria-hidden="true" />
+              )}
+            </div>
+            {open && (
+              <BarPanel
+                key={bar.categoryId}
+                id={panelId(bar.categoryId)}
+                label={`${bar.name} in ${monthLabel(month)}`}
+                lines={categoryLines(ledger, month, bar.categoryId, kind)}
+                accountName={accountName}
+                onRow={(transactionId) => list(transactionId)}
+                onSeeAll={() => list()}
+                onClose={() => close(bar.categoryId)}
+              />
             )}
           </li>
         );
       })}
     </ul>
+  );
+}
+
+/**
+ * The transactions behind one bar, opened beneath it: exactly what each one
+ * counted toward the bar (`categoryLines`), so the rows add up to it.
+ */
+function BarPanel({
+  id,
+  label,
+  lines,
+  accountName,
+  onRow,
+  onSeeAll,
+  onClose,
+}: {
+  id: string;
+  label: string;
+  lines: CategoryLine[];
+  accountName: (id: Id) => string;
+  onRow: (transactionId: Id) => void;
+  onSeeAll: () => void;
+  onClose: () => void;
+}) {
+  const [all, setAll] = useState(false);
+  const shown = all ? lines : lines.slice(0, FIRST_ROWS);
+  const total = sumCents(lines.map((l) => l.amountCents));
+  return (
+    <section
+      id={id}
+      class="bar-panel"
+      aria-label={label}
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape') return;
+        e.stopPropagation();
+        onClose();
+      }}
+    >
+      <ul class="bar-panel-rows">
+        {shown.map((line) => {
+          const account = accountName(line.accountId);
+          const notes = [line.isRefund ? 'refund' : '', line.isSplitPart ? `part of ${formatExact(line.wholeCents ?? 0)}` : '']
+            .filter(Boolean)
+            .join(', ');
+          return (
+            <li key={line.transactionId}>
+              <button
+                type="button"
+                class="bar-panel-row"
+                aria-label={`${shortDay(line.postedDate)}, ${line.merchant}, ${account}, ${signed(line.amountCents)}${notes ? ` (${notes})` : ''}. Open in Transactions`}
+                onClick={() => onRow(line.transactionId)}
+              >
+                <span class="bar-panel-date">{shortDay(line.postedDate)}</span>
+                <span class="bar-panel-name">
+                  <span class="bar-panel-merchant">{line.merchant}</span>
+                  <span class="bar-panel-account">{account}</span>
+                </span>
+                <span class="bar-panel-amount">
+                  {line.isRefund && <span class="bar-panel-tag">refund</span>}
+                  {line.isSplitPart && <span class="bar-panel-note">part of {formatExact(line.wholeCents ?? 0)}</span>}
+                  <span class="bar-panel-value">{signed(line.amountCents)}</span>
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      {lines.length > FIRST_ROWS && (
+        <button type="button" class="link-button bar-panel-more" aria-expanded={all} onClick={() => setAll(!all)}>
+          {all ? `Show the first ${FIRST_ROWS}` : `Show all ${lines.length}`}
+        </button>
+      )}
+      <div class="bar-panel-foot">
+        <span class="bar-panel-total">
+          {lines.length} {lines.length === 1 ? 'transaction' : 'transactions'} ·{' '}
+          <span data-testid="bar-panel-total">{signed(total)}</span>
+        </span>
+        <button type="button" class="link-button" onClick={onSeeAll}>
+          See all in Transactions ›
+        </button>
+        <button type="button" class="bar-panel-close" onClick={onClose}>
+          Close
+        </button>
+      </div>
+    </section>
   );
 }
