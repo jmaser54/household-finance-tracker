@@ -1,8 +1,9 @@
 /**
- * "Your transactions": every imported transaction in one list, with one
- * search box, three simple filters and a "ready to sort" toggle. Clicking a
- * transaction opens a side panel to pick its category, rename it or add a
- * note. Every change is applied at once and saved in the background.
+ * "Your transactions": every imported transaction in one register, a table
+ * that sorts by any column, with one search box, a few simple filters and a
+ * "ready to sort" toggle. Clicking a transaction opens a side panel to pick
+ * its category, rename it or add a note. Every change is applied at once and
+ * saved in the background.
  */
 import type { ComponentChildren } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
@@ -17,20 +18,42 @@ import { addCategory, type CategoryProblem, type OwnKind } from '../review/categ
 import { lookFor, shownCategory } from './categoryLook';
 import { NewCategoryDialog, type NewCategoryInput } from './NewCategory';
 import { monthLabel } from './labels';
+import {
+  DEFAULT_ORDER,
+  MOVED_LABEL,
+  isMovement,
+  sortTransactions,
+  type ColumnText,
+  type SortKey,
+  type SortOrder,
+} from './transactionOrder';
+import './transactions-table.css';
 
 const DAY_FORMAT = new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 const dayLabel = (iso: string) => DAY_FORMAT.format(new Date(`${iso}T12:00:00Z`));
-const signedAmount = (cents: number) => `${cents > 0 ? '+' : ''}${formatExact(cents)}`;
-const VIEW_LABEL: Record<Exclude<ListView, ''>, string> = {
-  spending: 'Spending only',
-  income: 'Money in only',
-  moved: 'Moved between your accounts',
+const DATE_FORMAT = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+// Formatting a date is slow next to everything else in a row, and years of history share few days.
+const shortDates = new Map<string, string>();
+const shortDate = (iso: string) => {
+  let shown = shortDates.get(iso);
+  if (shown === undefined) shortDates.set(iso, (shown = DATE_FORMAT.format(new Date(`${iso}T12:00:00Z`))));
+  return shown;
 };
+const signedAmount = (cents: number) => `${cents > 0 ? '+' : ''}${formatExact(cents)}`;
+const COUNT_FORMAT = new Intl.NumberFormat('en-US');
+const TYPE_LABEL: Record<Exclude<ListView, ''>, string> = {
+  spending: 'Spending',
+  income: 'Money in',
+  moved: 'Moved between accounts',
+};
+/** Rows drawn at first; "Show more" adds as many again. Keeps years of history quick on an older Mac. */
+const PAGE = 300;
 
 /**
  * `view` narrows the list to what the dashboard counted: the spending or
  * money coming in behind its totals (by category when one is chosen), or the
- * moves between the household's own accounts that the totals leave out.
+ * moves between the household's own accounts that the totals leave out. It is
+ * the "Type" filter.
  */
 export type ListView = '' | 'spending' | 'income' | 'moved';
 
@@ -73,14 +96,17 @@ export function matchesSearch(t: Transaction, query: string): boolean {
 }
 
 export function filterTransactions(ledger: LedgerDocument, filters: Filters): Transaction[] {
-  // In a view, the category is the one summarize() counted it under (a split counts in each of its categories).
+  // In a spending or money-in view, the category is the one summarize() counted
+  // it under (a split counts in each of its categories). Moves aren't counted
+  // under any, so they go by the category they show.
   const inView = filters.view ? viewTotal(ledger, filters).ids : null;
+  const byShownCategory = filters.categoryId && (!inView || filters.view === 'moved');
   return ledger.transactions
     .filter((t) => {
       if (filters.month && !t.postedDate.startsWith(filters.month)) return false;
       if (filters.accountId && t.accountId !== filters.accountId) return false;
       if (inView && !inView.has(t.id)) return false;
-      if (!inView && filters.categoryId && shownCategory(ledger.categories, t.classification.categoryId)?.id !== filters.categoryId) return false;
+      if (byShownCategory && shownCategory(ledger.categories, t.classification.categoryId)?.id !== filters.categoryId) return false;
       if (filters.onlyToSort && !isReadyToSort(t)) return false;
       return matchesSearch(t, filters.search);
     })
@@ -92,6 +118,7 @@ function totalLine(ledger: LedgerDocument, filters: Filters, count: number): str
   if (!filters.view || filters.search.trim() || filters.accountId || filters.onlyToSort) return null;
   const when = filters.month ? monthLabel(filters.month) : 'all months';
   if (filters.view === 'moved') {
+    if (filters.categoryId) return null;
     return `${count} ${count === 1 ? 'move' : 'moves'} between your accounts in ${when}. These aren't counted as spending or money coming in.`;
   }
   const { totalCents } = viewTotal(ledger, filters);
@@ -107,14 +134,14 @@ export function CategoryChip({ category, movement }: { category: Category | unde
   const look = lookFor(category);
   return (
     <span class={`category-chip${movement ? ' category-chip-quiet' : ''}`} style={{ '--hue': String(look.hue) }}>
-      <span aria-hidden="true">{look.icon}</span> {movement ? 'Moved between your accounts' : (category?.name ?? 'Uncategorized')}
+      <span aria-hidden="true">{look.icon}</span> {movement ? MOVED_LABEL : (category?.name ?? 'Uncategorized')}
     </span>
   );
 }
 
 /**
  * Keeps `--pinned-height` on `host` equal to the pinned bar's height, so
- * headings and the side panel can pin just below it however the bar wraps.
+ * the table's header row and the side panel can pin just below it however the bar wraps.
  */
 export function usePinnedHeight(host: { current: HTMLElement | null }, bar: { current: HTMLElement | null }) {
   useEffect(() => {
@@ -127,6 +154,26 @@ export function usePinnedHeight(host: { current: HTMLElement | null }, bar: { cu
     return () => observer.disconnect();
   }, [host, bar]);
 }
+
+/** Lookups for the account and category columns, built once per ledger rather than once per row. */
+function columnLookups(ledger: LedgerDocument) {
+  const accounts = new Map(ledger.accounts.map((a) => [a.id, a.displayName]));
+  const categories = new Map<Id, Category | undefined>(ledger.categories.map((c) => [c.id, shownCategory(ledger.categories, c.id)]));
+  const categoryOf = (t: Transaction) => categories.get(t.classification.categoryId);
+  const text: ColumnText = {
+    account: (t) => accounts.get(t.accountId) ?? '',
+    category: (t) => (isMovement(t) ? MOVED_LABEL : (categoryOf(t)?.name ?? 'Uncategorized')),
+  };
+  return { text, categoryOf };
+}
+
+const COLUMNS: { key: SortKey; label: string }[] = [
+  { key: 'date', label: 'Date' },
+  { key: 'description', label: 'Description' },
+  { key: 'account', label: 'Account' },
+  { key: 'category', label: 'Category' },
+  { key: 'amount', label: 'Amount' },
+];
 
 export function TransactionsScreen({
   ledger,
@@ -144,6 +191,7 @@ export function TransactionsScreen({
   initialSelectedId?: Id;
 }) {
   const [filters, setFilters] = useState<Filters>(initialFilters);
+  const [order, setOrder] = useState<SortOrder>(DEFAULT_ORDER);
   const [selectedId, setSelectedId] = useState<Id | null>(initialSelectedId ?? null);
   // Picking a row starts the panel afresh, at its top. When sorting opens the
   // next one waiting, the same panel stays, scrolled where it was.
@@ -153,9 +201,10 @@ export function TransactionsScreen({
     setSelectedId(id);
     setOpened((n) => n + 1);
   };
-  const shown = useMemo(() => filterTransactions(ledger, filters), [ledger, filters]);
+  const { text, categoryOf } = useMemo(() => columnLookups(ledger), [ledger.accounts, ledger.categories]);
+  const filtered = useMemo(() => filterTransactions(ledger, filters), [ledger, filters]);
+  const shown = useMemo(() => sortTransactions(filtered, order, text), [filtered, order, text]);
   const toSort = useMemo(() => ledger.transactions.filter(isReadyToSort).length, [ledger]);
-  const accounts = new Map(ledger.accounts.map((a) => [a.id, a]));
   const months = useMemo(
     () => [...new Set(ledger.transactions.map((t) => t.postedDate.slice(0, 7)))].sort().reverse(),
     [ledger],
@@ -163,12 +212,25 @@ export function TransactionsScreen({
   const pickable = ledger.categories.filter((c) => !c.hidden);
   // Hidden categories stay findable while anything is in them.
   const filterable = useMemo(() => {
-    const used = new Set(ledger.transactions.map((t) => shownCategory(ledger.categories, t.classification.categoryId)?.id));
+    const used = new Set(ledger.transactions.map((t) => categoryOf(t)?.id));
     return ledger.categories.filter((c) => c.parentId === undefined && (!c.hidden || used.has(c.id) || c.id === filters.categoryId));
-  }, [ledger, filters.categoryId]);
-  const selected = ledger.transactions.find((t) => t.id === selectedId) ?? null;
+  }, [ledger, categoryOf, filters.categoryId]);
+  const selected = selectedId ? (ledger.transactions.find((t) => t.id === selectedId) ?? null) : null;
   const set = (patch: Partial<Filters>) => setFilters((f) => ({ ...f, ...patch }));
+  const filtering = Boolean(
+    filters.search.trim() || filters.month || filters.categoryId || filters.accountId || filters.onlyToSort || filters.view,
+  );
+  const clearFilters = () => setFilters(NO_FILTERS);
   const total = useMemo(() => totalLine(ledger, filters, shown.length), [ledger, filters, shown.length]);
+
+  // Only the first rows are drawn; "Show more" adds more, until the filters or the order change.
+  const listKey = `${JSON.stringify(filters)}|${order.key}|${order.descending}`;
+  const [more, setMore] = useState({ key: listKey, limit: PAGE });
+  const limit = more.key === listKey ? more.limit : PAGE;
+  // The open transaction is always drawn, also when sorting moves on to one further down.
+  const selectedIndex = selectedId ? shown.findIndex((t) => t.id === selectedId) : -1;
+  const drawn = shown.slice(0, Math.max(limit, selectedIndex + 1));
+
   // Edits start from the latest ledger, including one made a moment ago that
   // hasn't been drawn yet, so quick edits (a name, then a note) never undo each other.
   const latest = useRef(ledger);
@@ -182,16 +244,21 @@ export function TransactionsScreen({
   const screen = useRef<HTMLElement>(null);
   const pinned = useRef<HTMLDivElement>(null);
   usePinnedHeight(screen, pinned);
-  // Open at the top, not wherever the previous screen was scrolled to.
-  useEffect(() => window.scrollTo(0, 0), []);
-
-  // Day headings over a list that is already newest first.
-  const groups: { day: string; items: Transaction[] }[] = [];
-  for (const t of shown) {
-    const last = groups[groups.length - 1];
-    if (last?.day === t.postedDate) last.items.push(t);
-    else groups.push({ day: t.postedDate, items: [t] });
-  }
+  const rowElement = (id: Id) => screen.current?.querySelector<HTMLElement>(`tr[data-transaction-id="${CSS.escape(id)}"]`);
+  // Open at the top, not wherever the previous screen was scrolled to, or at
+  // the transaction that was asked for.
+  useEffect(() => {
+    const row = initialSelectedId ? rowElement(initialSelectedId) : null;
+    if (row) row.scrollIntoView({ block: 'center' });
+    else window.scrollTo(0, 0);
+  }, []);
+  // Closing the panel puts the keyboard back on the row it was opened from.
+  const returnTo = useRef<Id | null>(null);
+  useEffect(() => {
+    if (selectedId || !returnTo.current) return;
+    rowElement(returnTo.current)?.focus({ preventScroll: true });
+    returnTo.current = null;
+  }, [selectedId]);
 
   /** Adds a category from the panel's "+ New category", on top of the latest ledger. */
   const createCategory = (input: NewCategoryInput): Category | CategoryProblem => {
@@ -208,14 +275,24 @@ export function TransactionsScreen({
     const next = edit((l) => setCategory(l, selected.id, categoryId, { now: new Date(), newId, alsoOthers }).ledger);
     // While sorting (or working through Uncategorized), the next one waiting opens by itself.
     if (filters.onlyToSort || filters.categoryId.endsWith('uncategorized')) {
-      const remaining = filterTransactions(next, filters);
+      const remaining = sortTransactions(filterTransactions(next, filters), order, columnLookups(next).text);
       setSelectedId(remaining[Math.min(position, remaining.length - 1)]?.id ?? null);
     }
   };
 
+  const sortBy = (key: SortKey) =>
+    // A new column starts newest first for dates, A to Z for names, and the biggest spending first for amounts.
+    setOrder((o) => (o.key === key ? { key, descending: !o.descending } : { key, descending: key === 'date' }));
+
+  const count = (n: number) => COUNT_FORMAT.format(n);
+  const result =
+    shown.length === ledger.transactions.length
+      ? `${count(shown.length)} ${shown.length === 1 ? 'transaction' : 'transactions'}`
+      : `${count(shown.length)} of ${count(ledger.transactions.length)} ${ledger.transactions.length === 1 ? 'transaction' : 'transactions'}`;
+
   return (
     <main class="transactions-screen" data-screen="transactions" ref={screen}>
-      {/* The app bar and the filters stay pinned; day headings pin just below them. */}
+      {/* The app bar and the filters stay pinned; the table's header row pins just below them. */}
       <div class="pinned-top" ref={pinned}>
       {bar}
       <h2 class="visually-hidden">Your transactions</h2>
@@ -261,22 +338,27 @@ export function TransactionsScreen({
             ))}
           </select>
         </label>
+        <label>
+          <select aria-label="Type" value={filters.view} onChange={(e) => set({ view: e.currentTarget.value as ListView })}>
+            <option value="">All types</option>
+            {(Object.keys(TYPE_LABEL) as Exclude<ListView, ''>[]).map((v) => (
+              <option key={v} value={v}>
+                {TYPE_LABEL[v]}
+              </option>
+            ))}
+          </select>
+        </label>
         <button
           type="button"
           class={`toggle-chip${filters.onlyToSort ? ' toggle-chip-on' : ''}`}
           aria-pressed={filters.onlyToSort}
           onClick={() => set({ onlyToSort: !filters.onlyToSort })}
         >
-          Only ready to sort <span class="count-badge">{toSort}</span>
+          Ready to sort <span class="count-badge">{toSort}</span>
         </button>
-        {filters.view && (
-          <button
-            type="button"
-            class="toggle-chip toggle-chip-on"
-            aria-label={`${VIEW_LABEL[filters.view]}: show everything instead`}
-            onClick={() => set({ view: '' })}
-          >
-            {VIEW_LABEL[filters.view]} <span aria-hidden="true">×</span>
+        {filtering && (
+          <button type="button" class="link-button clear-filters" onClick={clearFilters}>
+            Clear filters
           </button>
         )}
       </section>
@@ -285,42 +367,100 @@ export function TransactionsScreen({
       <div class={`transactions-body${selected ? ' with-panel' : ''}`}>
         <section class="transaction-list" aria-label="Transactions">
           {total && <p class="view-total" data-testid="view-total">{total}</p>}
-          {shown.length === 0 &&
-            (filters.onlyToSort && toSort === 0 ? (
+          {ledger.transactions.length === 0 ? (
+            <p class="empty-state">No transactions yet. Add a statement and they'll show up here.</p>
+          ) : shown.length === 0 ? (
+            filters.onlyToSort && toSort === 0 ? (
               <p class="empty-state">
                 <span aria-hidden="true">⚾</span> All sorted — nice work!
               </p>
             ) : (
-              <p class="empty-state">Nothing matches. Try a different search or filter.</p>
-            ))}
-          {groups.map((group) => (
-            <div class="day-group" key={group.day}>
-              <h3 class="day-heading">{dayLabel(group.day)}</h3>
-              <ul>
-                {group.items.map((t) => {
-                  const movement = t.kind === 'transfer' || t.kind === 'card_payment';
-                  return (
-                    <li key={t.id}>
-                      <button
-                        type="button"
+              <div class="empty-state">
+                <p>Nothing matches. Try a different search or filter.</p>
+                <button type="button" class="secondary-button" onClick={clearFilters}>
+                  Clear filters
+                </button>
+              </div>
+            )
+          ) : (
+            <>
+              <p class="result-count" role="status">
+                {result}
+              </p>
+              <table class="tx-table">
+                <thead>
+                  <tr>
+                    {COLUMNS.map(({ key, label }) => {
+                      const active = order.key === key;
+                      return (
+                        <th
+                          key={key}
+                          scope="col"
+                          class={`col-${key}`}
+                          {...(active ? { 'aria-sort': order.descending ? 'descending' : 'ascending' } : {})}
+                        >
+                          <button type="button" class="sort-button" onClick={() => sortBy(key)}>
+                            {label}
+                            <span class="sort-arrow" aria-hidden="true">
+                              {active ? (order.descending ? '▼' : '▲') : ''}
+                            </span>
+                          </button>
+                        </th>
+                      );
+                    })}
+                  </tr>
+                </thead>
+                <tbody>
+                  {drawn.map((t) => {
+                    const movement = isMovement(t);
+                    const account = text.account(t);
+                    return (
+                      <tr
+                        key={t.id}
                         class={`transaction-row${t.id === selectedId ? ' selected' : ''}${movement ? ' movement' : ''}`}
                         data-transaction-id={t.id}
+                        tabIndex={0}
                         onClick={() => open(t.id)}
+                        onKeyDown={(e) => {
+                          if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
+                          e.preventDefault();
+                          open(t.id);
+                        }}
                       >
-                        <span class="row-name">
-                          {t.merchant}
-                          <span class="row-account">{accounts.get(t.accountId)?.displayName}</span>
-                        </span>
-                        <CategoryChip category={shownCategory(ledger.categories, t.classification.categoryId)} movement={movement} />
-                        {isReadyToSort(t) && <span class="sort-dot" title="Ready to sort" aria-label="Ready to sort" />}
-                        <span class={`row-amount${t.amountCents > 0 ? ' money-in' : ''}`}>{signedAmount(t.amountCents)}</span>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          ))}
+                        <td class="col-date">{shortDate(t.postedDate)}</td>
+                        <td class="col-description">
+                          <span class="tx-name" title={t.merchant}>
+                            {t.merchant}
+                          </span>
+                          <span class="tx-sub" title={t.originalDescription}>
+                            <span class="tx-sub-account">{account} · </span>
+                            {t.originalDescription}
+                          </span>
+                        </td>
+                        <td class="col-account">{account}</td>
+                        <td class="col-category">
+                          <span class="tx-category">
+                            <CategoryChip category={categoryOf(t)} movement={movement} />
+                            {isReadyToSort(t) && <span class="sort-dot" title="Ready to sort" aria-label="Ready to sort" />}
+                          </span>
+                        </td>
+                        <td class={`col-amount row-amount${t.amountCents > 0 ? ' money-in' : ''}`}>{signedAmount(t.amountCents)}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+              {drawn.length < shown.length && (
+                <button
+                  type="button"
+                  class="secondary-button show-more"
+                  onClick={() => setMore({ key: listKey, limit: drawn.length + PAGE })}
+                >
+                  Show more ({count(shown.length - drawn.length)} more)
+                </button>
+              )}
+            </>
+          )}
         </section>
 
         {selected && (
@@ -329,8 +469,11 @@ export function TransactionsScreen({
             ledger={ledger}
             transaction={selected}
             categories={pickable}
-            accountName={accounts.get(selected.accountId)?.displayName ?? ''}
-            onClose={() => setSelectedId(null)}
+            accountName={text.account(selected)}
+            onClose={() => {
+              returnTo.current = selected.id;
+              setSelectedId(null);
+            }}
             onChooseCategory={chooseCategory}
             onCreateCategory={createCategory}
             onEdit={edit}

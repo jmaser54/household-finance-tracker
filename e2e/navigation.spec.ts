@@ -65,7 +65,7 @@ test('the Transactions tab counts what is ready to sort; Home offers the shown m
   await line.getByRole('button', { name: 'Sort them' }).click();
   await expect(screen(page, 'transactions')).toBeVisible();
   await expect(page.getByRole('combobox', { name: 'Month' })).toHaveValue('2026-03');
-  await expect(page.getByRole('button', { name: /Only ready to sort/ })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: /^Ready to sort/ })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('.transaction-row')).toHaveCount(10);
 
   // Sorting one lowers the count on the tab at once.

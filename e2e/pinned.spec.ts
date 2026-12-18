@@ -33,7 +33,7 @@ test('statement review: column headings and the Add / Cancel bar stay in view', 
   expect(addAtTop.y + addAtTop.height).toBeLessThanOrEqual(560);
 });
 
-test('transaction list: the app bar, filters and the current day heading stay in view', async ({ page }) => {
+test('transaction list: the app bar, filters and the table\'s header row stay in view', async ({ page }) => {
   await chooseStatements(page);
   await page.getByRole('button', { name: /^Add \d+ transactions$/ }).click();
   await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: /^Transactions/ }).click();
@@ -45,12 +45,18 @@ test('transaction list: the app bar, filters and the current day heading stay in
   await expect(page.getByPlaceholder('Search names or amounts')).toBeInViewport();
   await expect(page.getByRole('navigation', { name: 'Main' })).toBeInViewport();
 
-  // Scroll so a day's rows run under the pinned bar: that day's heading sits right below the bar.
-  const group = page.locator('.day-group').nth(1);
-  await group.evaluate((el, barBottom) => window.scrollBy(0, el.getBoundingClientRect().top - barBottom + 30), bar.y + bar.height);
-  const heading = (await group.locator('.day-heading').boundingBox())!;
-  expect(Math.abs(heading.y - (bar.y + bar.height))).toBeLessThan(3);
+  // Rows run under the pinned bar: the column headings sit right below it, above the rows.
+  const header = (await page.getByRole('columnheader', { name: 'Date' }).boundingBox())!;
+  expect(Math.abs(header.y - (bar.y + bar.height))).toBeLessThan(3);
+  const firstRow = (await page.locator('.transaction-row').first().boundingBox())!;
+  expect(firstRow.y).toBeLessThan(header.y); // scrolled up under the header
   await expect(page.getByRole('navigation', { name: 'Main' })).toBeInViewport();
+
+  // At the top, the header row sits in its place above the first row.
+  await page.evaluate(() => window.scrollTo(0, 0));
+  const headerAtTop = (await page.getByRole('columnheader', { name: 'Date' }).boundingBox())!;
+  const firstRowAtTop = (await page.locator('.transaction-row').first().boundingBox())!;
+  expect(headerAtTop.y + headerAtTop.height).toBeLessThanOrEqual(firstRowAtTop.y + 1);
 
   await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
 
