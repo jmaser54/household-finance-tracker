@@ -21,7 +21,7 @@ const month = (page: Page) => page.locator('[data-screen=dashboard]').getByRole(
 const panes = (page: Page) => page.getByRole('navigation', { name: 'Categories or rules' });
 const screen = (page: Page, name: string) => page.locator(`[data-screen=${name}]`);
 
-test('the tabs switch views, mark the one open, and Home keeps its month', async ({ page }) => {
+test('the tabs switch views, mark the one open, and Home keeps its month', async ({ page, browserName }) => {
   await householdWith(page, ['checking-2026-03.pdf', 'checking-2026-04.pdf', 'card-2026-03.pdf']);
   await expect(main(page).getByRole('button')).toHaveCount(3);
   await expect(tab(page, 'Home')).toHaveAttribute('aria-current', 'page');
@@ -44,9 +44,10 @@ test('the tabs switch views, mark the one open, and Home keeps its month', async
   await expect(screen(page, 'dashboard')).toBeVisible();
   await expect(month(page)).toHaveValue('2026-03');
 
-  // Keyboard: the tabs are ordinary buttons in the tab order.
+  // Keyboard: the tabs are ordinary buttons in the tab order. WebKit on macOS
+  // follows the system setting where Tab skips buttons and Option-Tab reaches them.
   await tab(page, 'Home').focus();
-  await page.keyboard.press('Tab');
+  await page.keyboard.press(browserName === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab');
   await expect(tab(page, 'Transactions')).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(screen(page, 'transactions')).toBeVisible();
