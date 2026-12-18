@@ -33,24 +33,24 @@ test('statement review: column headings and the Add / Cancel bar stay in view', 
   expect(addAtTop.y + addAtTop.height).toBeLessThanOrEqual(560);
 });
 
-test('transaction list: the title row, filters and the current day heading stay in view', async ({ page }) => {
+test('transaction list: the app bar, filters and the current day heading stay in view', async ({ page }) => {
   await chooseStatements(page);
   await page.getByRole('button', { name: /^Add \d+ transactions$/ }).click();
-  await page.getByRole('button', { name: 'All transactions' }).click();
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: /^Transactions/ }).click();
 
   await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
   const bar = (await page.locator('.pinned-top').boundingBox())!;
   expect(bar.y).toBeGreaterThanOrEqual(-1);
   expect(bar.y).toBeLessThan(2);
   await expect(page.getByPlaceholder('Search names or amounts')).toBeInViewport();
-  await expect(page.getByRole('heading', { name: 'Your transactions' })).toBeInViewport();
+  await expect(page.getByRole('navigation', { name: 'Main' })).toBeInViewport();
 
   // Scroll so a day's rows run under the pinned bar: that day's heading sits right below the bar.
   const group = page.locator('.day-group').nth(1);
   await group.evaluate((el, barBottom) => window.scrollBy(0, el.getBoundingClientRect().top - barBottom + 30), bar.y + bar.height);
   const heading = (await group.locator('.day-heading').boundingBox())!;
   expect(Math.abs(heading.y - (bar.y + bar.height))).toBeLessThan(3);
-  await expect(page.getByRole('heading', { name: 'Your transactions' })).toBeInViewport();
+  await expect(page.getByRole('navigation', { name: 'Main' })).toBeInViewport();
 
   await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
 

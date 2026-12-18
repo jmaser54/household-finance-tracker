@@ -3,6 +3,10 @@ import { expect, test, type Page } from '@playwright/test';
 
 const PASSPHRASE = 'synthetic test passphrase';
 
+/** A tab of the app bar: Home, Transactions (its name may add "N ready to sort") or Categories. */
+const tab = (page: Page, name: string) =>
+  page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: new RegExp(`^${name}`) });
+
 async function householdWith(page: Page, files: string[]) {
   await page.goto('/');
   await page.getByLabel('Passphrase', { exact: true }).fill(PASSPHRASE);
@@ -22,7 +26,7 @@ test('the list shows, finds and filters every transaction', async ({ page }) => 
   await householdWith(page, ['checking-2026-03.pdf', 'card-2026-03.pdf']);
   // The example with made-up numbers is gone once there is real data.
   await expect(page.getByText('Example with made-up numbers')).toHaveCount(0);
-  await page.getByRole('button', { name: 'All transactions' }).click();
+  await tab(page, 'Transactions').click();
 
   await expect(page.locator('.transaction-row')).toHaveCount(19);
   await expect(page.getByRole('heading', { name: 'Tuesday, March 31, 2026' })).toBeVisible();
@@ -47,7 +51,7 @@ test('the list shows, finds and filters every transaction', async ({ page }) => 
 
 test('a category changes only the one transaction unless "also use my choice" is ticked', async ({ page }) => {
   await householdWith(page, ['checking-2026-03.pdf', 'card-2026-03.pdf']);
-  await page.getByRole('button', { name: 'All transactions' }).click();
+  await tab(page, 'Transactions').click();
   const coffee = row(page, 'Sample Coffee Co');
   await expect(coffee).toHaveCount(3);
 
@@ -66,7 +70,7 @@ test('a category changes only the one transaction unless "also use my choice" is
 
 test('renaming keeps the statement\'s own text, notes stick, and transfers can be made to count', async ({ page }) => {
   await householdWith(page, ['checking-2026-03.pdf']);
-  await page.getByRole('button', { name: 'All transactions' }).click();
+  await tab(page, 'Transactions').click();
 
   await row(page, 'Example Utility').click();
   await expect(panel(page)).toContainText('From your statement: EXAMPLE UTILITY CO AUTOPAY REF 000123 ACCOUNT SERVICES');
@@ -87,7 +91,8 @@ test('renaming keeps the statement\'s own text, notes stick, and transfers can b
 
 test('sorting: each choice opens the next one waiting, until all are sorted', async ({ page }) => {
   await householdWith(page, ['card-2025-12.pdf']);
-  await page.getByRole('button', { name: '2 ready to sort' }).click();
+  await tab(page, 'Transactions, 2 ready to sort').click();
+  await page.getByRole('button', { name: /Only ready to sort/ }).click();
   await expect(page.getByRole('button', { name: /Only ready to sort/ })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('.transaction-row')).toHaveCount(2);
 
@@ -97,15 +102,17 @@ test('sorting: each choice opens the next one waiting, until all are sorted', as
   await panel(page).getByRole('button', { name: 'Gifts & Giving' }).click();
   await expect(page.getByText('All sorted — nice work!')).toBeVisible();
 
-  await page.getByRole('button', { name: '← Home' }).click();
-  await expect(page.getByRole('button', { name: '0 ready to sort' })).toBeVisible();
+  // Nothing is left to sort: the Transactions tab no longer shows a count.
+  await expect(tab(page, 'Transactions')).toHaveAccessibleName('Transactions');
+  await expect(page.locator('.app-badge')).toHaveCount(0);
 });
 
 test('sorting keeps the category list where it was scrolled', async ({ page }) => {
   // Short enough that the side panel scrolls on its own.
   await page.setViewportSize({ width: 1200, height: 640 });
   await householdWith(page, ['card-2025-12.pdf']);
-  await page.getByRole('button', { name: '2 ready to sort' }).click();
+  await tab(page, 'Transactions, 2 ready to sort').click();
+  await page.getByRole('button', { name: /Only ready to sort/ }).click();
   await row(page, 'Example Bookstore').click();
 
   const scrollTop = () => panel(page).evaluate((el) => el.scrollTop);
@@ -143,7 +150,7 @@ test('sorting keeps the category list where it was scrolled', async ({ page }) =
 
 test('a name and a note typed in quick succession are both kept', async ({ page }) => {
   await householdWith(page, ['checking-2026-03.pdf']);
-  await page.getByRole('button', { name: 'All transactions' }).click();
+  await tab(page, 'Transactions').click();
   await row(page, 'Example Utility').click();
   // Both edits land before the screen redraws, as can happen when typing fast.
   await panel(page).evaluate((aside) => {
@@ -164,7 +171,7 @@ test('a name and a note typed in quick succession are both kept', async ({ page 
 // after one character. Typing here never clicks back into a field.
 test('the search keeps focus while typing, also with a transaction open, and clearing and filtering still work', async ({ page }) => {
   await householdWith(page, ['checking-2026-03.pdf', 'card-2026-03.pdf']);
-  await page.getByRole('button', { name: 'All transactions' }).click();
+  await tab(page, 'Transactions').click();
   const search = page.getByRole('searchbox', { name: 'Search' });
 
   // With no transaction open.

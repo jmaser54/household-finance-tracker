@@ -12,9 +12,7 @@ import type { Category, Id } from '../domain/types';
 import { availableMonths, comparisons, dashboardMonth, type Bar, type Comparison } from '../dashboard/month';
 import { isReadyToSort } from '../review/edits';
 import type { LedgerDocument } from '../storage/ledger';
-import { BackupCard } from './Backup';
 import { lookFor } from './categoryLook';
-import { Header } from './Header';
 import { monthLabel, monthName, rangeLabel } from './labels';
 import type { Filters } from './Transactions';
 
@@ -35,31 +33,32 @@ export function Dashboard({
   onMonth,
   onList,
   onStatements,
-  onRules,
-  onCategories,
-  onLock,
   notices,
-  backups,
 }: {
   ledger: LedgerDocument;
   month: IsoMonth;
   onMonth: (month: IsoMonth) => void;
-  /** Opens the transaction list with these filters; the rest are cleared. */
-  onList: (filters: Partial<Filters>) => void;
+  /** The category shown expanded in place, if any. Not used yet. */
+  expanded?: Id | undefined;
+  /** Expands a category in place, or closes it (`null`). Not used yet. */
+  onExpand?: (id: Id | null) => void;
+  /**
+   * Opens the transaction list with these filters (the rest are cleared),
+   * and with `selectedId`'s side panel open, when given.
+   */
+  onList: (filters: Partial<Filters>, selectedId?: Id) => void;
+  /** Statement PDFs dropped onto Home. */
   onStatements: (files: File[]) => void;
-  onRules: () => void;
-  onCategories: () => void;
-  onLock: () => void;
   notices?: ComponentChildren;
-  backups: Parameters<typeof BackupCard>[0];
 }) {
   const months = useMemo(() => availableMonths(ledger), [ledger]);
   const view = useMemo(() => dashboardMonth(ledger, month), [ledger, month]);
   const compared = useMemo(() => comparisons(ledger, month), [ledger, month]);
-  const toSort = useMemo(() => ledger.transactions.filter(isReadyToSort).length, [ledger]);
-  const input = useRef<HTMLInputElement>(null);
+  const toSort = useMemo(
+    () => ledger.transactions.filter((t) => t.postedDate.startsWith(month) && isReadyToSort(t)).length,
+    [ledger, month],
+  );
   const [dragging, setDragging] = useState(false);
-  const [showBackups, setShowBackups] = useState(false);
   useEffect(() => window.scrollTo(0, 0), []);
 
   const { summary, coverage } = view;
@@ -86,16 +85,7 @@ export function Dashboard({
         if (files.length) onStatements(files);
       }}
     >
-      <Header
-        compact
-        actions={
-          <button type="button" class="lock-button" onClick={onLock}>
-            <span aria-hidden="true">🔒</span> Lock
-          </button>
-        }
-      >
-        {notices}
-      </Header>
+      {notices}
 
       <nav class="month-bar" aria-label="Choose a month">
         <button
@@ -171,6 +161,15 @@ export function Dashboard({
         </div>
       </section>
 
+      {toSort > 0 && (
+        <p class="to-sort-line">
+          {toSort} {toSort === 1 ? 'transaction' : 'transactions'} in {name} {toSort === 1 ? 'needs' : 'need'} a category ·{' '}
+          <button type="button" class="link-button" onClick={() => onList({ month, onlyToSort: true })}>
+            Sort them
+          </button>
+        </p>
+      )}
+
       {compared.length > 0 && (
         <ul class="comparisons" aria-label="Compared with other months">
           {compared.map((c) => (
@@ -213,45 +212,6 @@ export function Dashboard({
         </button>
       )}
 
-      <footer class="dash-footer">
-        <button type="button" class={toSort ? 'primary-button' : 'secondary-button'} onClick={() => onList({ onlyToSort: true })}>
-          {toSort} ready to sort
-        </button>
-        <button type="button" class="secondary-button" onClick={() => onList({})}>
-          All transactions
-        </button>
-        <button type="button" class="secondary-button" onClick={() => input.current?.click()}>
-          Add statements…
-        </button>
-        <button type="button" class="secondary-button" onClick={onCategories}>
-          Categories
-        </button>
-        <button type="button" class="secondary-button" onClick={onRules}>
-          Category rules
-        </button>
-        <input
-          ref={input}
-          type="file"
-          accept="application/pdf,.pdf"
-          multiple
-          hidden
-          data-testid="statement-input"
-          onChange={(e) => {
-            const files = [...(e.currentTarget.files ?? [])];
-            e.currentTarget.value = '';
-            if (files.length) onStatements(files);
-          }}
-        />
-        <button
-          type="button"
-          class="secondary-button"
-          aria-expanded={showBackups}
-          onClick={() => setShowBackups((shown) => !shown)}
-        >
-          Backups
-        </button>
-      </footer>
-      {showBackups && <BackupCard {...backups} />}
     </main>
   );
 }

@@ -26,7 +26,6 @@ import { addCategory, type CategoryProblem, type OwnKind } from '../review/categ
 import { lookFor, shownCategory } from './categoryLook';
 import { NewCategoryDialog, type NewCategoryInput } from './NewCategory';
 import { dateLabel } from './labels';
-import type { SaveState } from './saveQueue';
 import { CategoryChip } from './Transactions';
 
 /** The picker's "+ New category" entry; never a category id (those are built-in ids or `own.<uuid>`). */
@@ -48,16 +47,10 @@ const directionText = (rule: CategorizationRule) =>
 
 export function RulesScreen({
   ledger,
-  saveState,
   onChange,
-  onHome,
-  onLock,
 }: {
   ledger: LedgerDocument;
-  saveState: SaveState;
   onChange: (ledger: LedgerDocument) => void;
-  onHome: () => void;
-  onLock: () => void;
 }) {
   const [selectedId, setSelectedId] = useState<Id | null>(null);
   // Kept here, so it's still there after opening a rule and coming back.
@@ -69,18 +62,7 @@ export function RulesScreen({
 
   return (
     <main class="rules-screen" data-screen="rules">
-      <header class="screen-header">
-        <button type="button" class="secondary-button" onClick={onHome}>
-          ← Home
-        </button>
-        <h2>Category rules</h2>
-        <span class={`save-status save-${saveState}`} role="status">
-          {saveState === 'saving' ? 'Saving…' : saveState === 'saved' ? '✓ Saved' : saveState === 'error' ? "Couldn't save — will try again" : ''}
-        </span>
-        <button type="button" class="lock-button" onClick={onLock}>
-          <span aria-hidden="true">🔒</span> Lock
-        </button>
-      </header>
+      <h2 class="visually-hidden">Category rules</h2>
 
       <p class="rules-intro">
         A rule is saved only when you tick <strong>“Also use my choice…”</strong> while choosing a category. It sorts new

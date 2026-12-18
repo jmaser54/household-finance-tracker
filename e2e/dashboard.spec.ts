@@ -3,6 +3,10 @@ import { expect, test, type Page } from '@playwright/test';
 
 const PASSPHRASE = 'synthetic test passphrase';
 
+/** A tab of the app bar: Home, Transactions (its name may add "N ready to sort") or Categories. */
+const tab = (page: Page, name: string) =>
+  page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: new RegExp(`^${name}`) });
+
 async function householdWith(page: Page, files: string[]) {
   await page.goto('/');
   await page.getByLabel('Passphrase', { exact: true }).fill(PASSPHRASE);
@@ -55,7 +59,7 @@ test('opens on the latest complete month, and every number opens the transaction
   expect(Math.abs(totalCents - barDollars)).toBeLessThanOrEqual(50); // the bar is rounded to whole dollars
 
   // Back home, the same month is still shown.
-  await page.getByRole('button', { name: '← Home' }).click();
+  await tab(page, 'Home').click();
   await expect(month(page)).toHaveValue('2026-03');
 
   // Moves between accounts are listed apart and open on their own.
@@ -66,7 +70,7 @@ test('opens on the latest complete month, and every number opens the transaction
   await expect(page.locator('.transaction-row')).toHaveCount(count);
   for (const row of await page.locator('.transaction-row').all()) await expect(row).toContainText('Moved between your accounts');
   await expect(page.getByTestId('view-total')).toContainText("These aren't counted as spending or money coming in.");
-  await page.getByRole('button', { name: '← Home' }).click();
+  await tab(page, 'Home').click();
   await expect(month(page)).toHaveValue('2026-03');
 
   // "Sort these" opens the month's uncategorized spending; each choice opens the next.

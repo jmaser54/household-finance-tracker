@@ -2,12 +2,14 @@ import { useCallback, useEffect, useMemo, useState } from 'preact/hooks';
 import { confirmRestore, createHousehold, makeBackup, openBackup, openHousehold, saveHousehold } from '../storage/household';
 import type { LedgerDocument } from '../storage/ledger';
 import { defaultBackend, type VaultBackend } from '../storage/vault';
-import { RestoreScreen } from './Backup';
+import { BackupCard, RestoreScreen } from './Backup';
 import { ImportScreen } from './Import';
 import type { ImportResult } from '../import/plan';
-import { upgradeLedger } from '../review/edits';
+import { isReadyToSort, upgradeLedger } from '../review/edits';
 import { availableMonths, defaultMonth } from '../dashboard/month';
 import type { IsoMonth } from '../domain/dates';
+import type { Id } from '../domain/types';
+import { AppBar, PaneSwitch, type View } from './AppBar';
 import { Dashboard } from './Dashboard';
 import { Landing } from './Landing';
 import { messageFor } from './messages';
@@ -24,14 +26,16 @@ type Ready = {
   recoveredFromPrevious: boolean;
   restored?: { passphraseChanged: boolean };
   imported?: { added: number; statements: number; needsReview: number };
-  /** The month the dashboard shows, once one has been chosen; kept while the list is open. */
+  /** Which screen of the app bar is open. */
+  view: View;
+  /** The month the dashboard shows, once one has been chosen; kept while other views are open. */
   month?: IsoMonth;
-  /** Set while the transaction list is open. */
-  transactions?: { filters: Filters };
-  /** Set while the category rules are open. */
-  rules?: true;
-  /** Set while the categories are open. */
-  categories?: true;
+  /** The dashboard category shown expanded in place, if any; cleared when the month changes. */
+  expanded?: Id;
+  /** How the transaction list opens: its filters, and a transaction whose side panel opens at once. */
+  transactions?: { filters: Filters; selectedId?: Id };
+  /** Which half of the Categories tab is shown (Categories when unset). */
+  categoriesPane?: 'categories' | 'rules';
 };
 
 /** Loads pdf.js (a separate bundled chunk) only when statements are added. */
@@ -74,7 +78,7 @@ export function App({ backend: provided }: { backend?: VaultBackend }) {
   const create = async (passphrase: string) => {
     try {
       const ledger = await createHousehold(backend, passphrase);
-      setScreen({ name: 'ready', ledger, recoveredFromPrevious: false });
+      setScreen({ name: 'ready', view: 'home', ledger, recoveredFromPrevious: false });
       return null;
     } catch (error) {
       return messageFor(errorCode(error));
@@ -84,7 +88,7 @@ export function App({ backend: provided }: { backend?: VaultBackend }) {
   const unlock = async (passphrase: string) => {
     try {
       const opened = await openHousehold(backend, passphrase);
-      setScreen({ name: 'ready', ...opened, ledger: upgradeLedger(opened.ledger) });
+      setScreen({ name: 'ready', view: 'home', ...opened, ledger: upgradeLedger(opened.ledger) });
       return null;
     } catch (error) {
       return messageFor(errorCode(error));
@@ -127,7 +131,13 @@ export function App({ backend: provided }: { backend?: VaultBackend }) {
     try {
       const { ledger, passphraseChanged } = await confirmRestore(backend, restoring);
       setRestoring(null);
-      setScreen({ name: 'ready', ledger: upgradeLedger(ledger), recoveredFromPrevious: false, restored: { passphraseChanged } });
+      setScreen({
+        name: 'ready',
+        view: 'home',
+        ledger: upgradeLedger(ledger),
+        recoveredFromPrevious: false,
+        restored: { passphraseChanged },
+      });
       return null;
     } catch (error) {
       return messageFor(errorCode(error), 'backup');
@@ -146,6 +156,7 @@ export function App({ backend: provided }: { backend?: VaultBackend }) {
       await saveHousehold(backend, result.ledger);
       setScreen({
         name: 'ready',
+        view: 'home',
         ledger: result.ledger,
         recoveredFromPrevious: false,
         imported: { added: result.added, statements: result.statements, needsReview: result.needsReview },
@@ -197,30 +208,6 @@ export function App({ backend: provided }: { backend?: VaultBackend }) {
         setScreen((current) => (current.name === 'ready' ? { ...current, ledger } : current));
         saver.schedule(ledger);
       };
-      const onHome = () =>
-        setScreen((current) => {
-          if (current.name !== 'ready') return current;
-          const { transactions: _list, rules: _rules, categories: _categories, ...home } = current;
-          return home;
-        });
-      if (screen.transactions) {
-        return (
-          <TransactionsScreen
-            ledger={screen.ledger}
-            saveState={saveState}
-            initialFilters={screen.transactions.filters}
-            onChange={onChange}
-            onHome={onHome}
-            onLock={lock}
-          />
-        );
-      }
-      if (screen.rules) {
-        return <RulesScreen ledger={screen.ledger} saveState={saveState} onChange={onChange} onHome={onHome} onLock={lock} />;
-      }
-      if (screen.categories) {
-        return <CategoriesScreen ledger={screen.ledger} saveState={saveState} onChange={onChange} onHome={onHome} onLock={lock} />;
-      }
       const backups = {
         lastBackupAt: screen.ledger.settings.lastBackupAt,
         onBackup: () => backup(screen),
@@ -260,29 +247,90 @@ export function App({ backend: provided }: { backend?: VaultBackend }) {
       if (screen.ledger.transactions.length === 0 || !month) {
         return <Landing onLock={lock} onStatements={onStatements} backups={backups} notices={notices} />;
       }
-      return (
-        <Dashboard
-          ledger={screen.ledger}
-          month={month}
-          onMonth={(next) => setScreen((current) => (current.name === 'ready' ? { ...current, month: next } : current))}
-          onList={(filters) => {
-            const { imported: _imported, restored: _restored, ...rest } = screen;
-            setScreen({ ...rest, month, transactions: { filters: { ...NO_FILTERS, ...filters } } });
-          }}
-          onRules={() => {
-            const { imported: _imported, restored: _restored, ...rest } = screen;
-            setScreen({ ...rest, month, rules: true });
-          }}
-          onCategories={() => {
-            const { imported: _imported, restored: _restored, ...rest } = screen;
-            setScreen({ ...rest, month, categories: true });
-          }}
-          onLock={lock}
+      /** Opens a view, keeping the dashboard month; one-time notices are dropped. */
+      const go = (view: View, extra: Partial<Ready> = {}) =>
+        setScreen((current) => {
+          if (current.name !== 'ready') return current;
+          const { imported: _imported, restored: _restored, transactions: _transactions, ...rest } = current;
+          return { ...rest, month, view, ...extra };
+        });
+      const bar = (
+        <AppBar
+          view={screen.view}
+          toSort={screen.ledger.transactions.filter(isReadyToSort).length}
+          saveState={saveState}
+          onView={(view) => view !== screen.view && go(view)}
           onStatements={onStatements}
-          backups={backups}
-          notices={notices}
+          onLock={lock}
         />
       );
+      switch (screen.view) {
+        case 'transactions':
+          return (
+            <TransactionsScreen
+              ledger={screen.ledger}
+              bar={bar}
+              initialFilters={screen.transactions?.filters ?? NO_FILTERS}
+              {...(screen.transactions?.selectedId ? { initialSelectedId: screen.transactions.selectedId } : {})}
+              onChange={onChange}
+            />
+          );
+        case 'categories': {
+          const pane = screen.categoriesPane ?? 'categories';
+          return (
+            <>
+              {bar}
+              <PaneSwitch pane={pane} onPane={(next) => go('categories', { categoriesPane: next })} />
+              {pane === 'rules' ? (
+                <RulesScreen ledger={screen.ledger} onChange={onChange} />
+              ) : (
+                <CategoriesScreen ledger={screen.ledger} onChange={onChange} />
+              )}
+            </>
+          );
+        }
+        case 'backups':
+          return (
+            <>
+              {bar}
+              <main class="backups-view" data-screen="backups">
+                <BackupCard {...backups} />
+              </main>
+            </>
+          );
+        case 'home':
+          return (
+            <>
+              {bar}
+              <Dashboard
+                ledger={screen.ledger}
+                month={month}
+                onMonth={(next) =>
+                  setScreen((current) => {
+                    if (current.name !== 'ready') return current;
+                    const { expanded: _expanded, ...rest } = current;
+                    return { ...rest, month: next };
+                  })
+                }
+                expanded={screen.expanded}
+                onExpand={(id) =>
+                  setScreen((current) => {
+                    if (current.name !== 'ready') return current;
+                    const { expanded: _expanded, ...rest } = current;
+                    return id ? { ...rest, expanded: id } : rest;
+                  })
+                }
+                onList={(filters, selectedId) =>
+                  go('transactions', {
+                    transactions: { filters: { ...NO_FILTERS, ...filters }, ...(selectedId ? { selectedId } : {}) },
+                  })
+                }
+                onStatements={onStatements}
+                notices={notices}
+              />
+            </>
+          );
+      }
     }
   }
 }

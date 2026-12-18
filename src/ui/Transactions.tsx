@@ -4,6 +4,7 @@
  * transaction opens a side panel to pick its category, rename it or add a
  * note. Every change is applied at once and saved in the background.
  */
+import type { ComponentChildren } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { summarize } from '../domain/calculations';
 import { monthRange } from '../domain/dates';
@@ -16,7 +17,6 @@ import { addCategory, type CategoryProblem, type OwnKind } from '../review/categ
 import { lookFor, shownCategory } from './categoryLook';
 import { NewCategoryDialog, type NewCategoryInput } from './NewCategory';
 import { monthLabel } from './labels';
-import type { SaveState } from './saveQueue';
 
 const DAY_FORMAT = new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 const dayLabel = (iso: string) => DAY_FORMAT.format(new Date(`${iso}T12:00:00Z`));
@@ -130,21 +130,21 @@ export function usePinnedHeight(host: { current: HTMLElement | null }, bar: { cu
 
 export function TransactionsScreen({
   ledger,
-  saveState,
+  bar,
   onChange,
-  onHome,
-  onLock,
   initialFilters = NO_FILTERS,
+  initialSelectedId,
 }: {
   ledger: LedgerDocument;
-  saveState: SaveState;
+  /** The app bar, pinned at the top with the filters. */
+  bar?: ComponentChildren;
   onChange: (ledger: LedgerDocument) => void;
-  onHome: () => void;
-  onLock: () => void;
   initialFilters?: Filters;
+  /** A transaction whose side panel opens on arrival. */
+  initialSelectedId?: Id;
 }) {
   const [filters, setFilters] = useState<Filters>(initialFilters);
-  const [selectedId, setSelectedId] = useState<Id | null>(null);
+  const [selectedId, setSelectedId] = useState<Id | null>(initialSelectedId ?? null);
   // Picking a row starts the panel afresh, at its top. When sorting opens the
   // next one waiting, the same panel stays, scrolled where it was.
   const [opened, setOpened] = useState(0);
@@ -215,20 +215,10 @@ export function TransactionsScreen({
 
   return (
     <main class="transactions-screen" data-screen="transactions" ref={screen}>
-      {/* The title row and the filters stay pinned; day headings pin just below them. */}
+      {/* The app bar and the filters stay pinned; day headings pin just below them. */}
       <div class="pinned-top" ref={pinned}>
-      <header class="screen-header">
-        <button type="button" class="secondary-button" onClick={onHome}>
-          ← Home
-        </button>
-        <h2>Your transactions</h2>
-        <span class={`save-status save-${saveState}`} role="status">
-          {saveState === 'saving' ? 'Saving…' : saveState === 'saved' ? '✓ Saved' : saveState === 'error' ? "Couldn't save — will try again" : ''}
-        </span>
-        <button type="button" class="lock-button" onClick={onLock}>
-          <span aria-hidden="true">🔒</span> Lock
-        </button>
-      </header>
+      {bar}
+      <h2 class="visually-hidden">Your transactions</h2>
 
       <section class="filters" aria-label="Find transactions">
         <label class="search">
@@ -508,8 +498,8 @@ function DetailContent({
       </p>
       {rule && (
         <p class="hint rule-note">
-          Sorted by your rule for “{rule.match.text}”{rule.deletedAt ? ' (since deleted)' : ''}. Rules are listed under Category
-          rules on the home screen.
+          Sorted by your rule for “{rule.match.text}”{rule.deletedAt ? ' (since deleted)' : ''}. Rules are listed under
+          Categories → Rules.
         </p>
       )}
 
@@ -534,7 +524,7 @@ function DetailContent({
       {others > 0 && (
         <p class="hint also-hint">
           {alsoOthers
-            ? 'Your choice will be saved as a rule. You can review, change or delete it under Category rules.'
+            ? 'Your choice will be saved as a rule. You can review, change or delete it under Categories → Rules.'
             : 'Unticked, your choice changes only this transaction and saves no rule.'}
         </p>
       )}

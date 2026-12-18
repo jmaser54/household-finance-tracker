@@ -21,7 +21,6 @@ import {
 import type { LedgerDocument } from '../storage/ledger';
 import { lookFor, usualLook } from './categoryLook';
 import { CATEGORY_PROBLEM as PROBLEM, CategoryForm, IconPicker } from './NewCategory';
-import type { SaveState } from './saveQueue';
 
 const KIND_LABEL: Record<Category['kind'], string> = {
   expense: 'Spending',
@@ -33,16 +32,10 @@ const plural = (count: number, one: string, many = `${one}s`) => `${count} ${cou
 
 export function CategoriesScreen({
   ledger,
-  saveState,
   onChange,
-  onHome,
-  onLock,
 }: {
   ledger: LedgerDocument;
-  saveState: SaveState;
   onChange: (ledger: LedgerDocument) => void;
-  onHome: () => void;
-  onLock: () => void;
 }) {
   const [editingId, setEditingId] = useState<Id | null>(null);
   const [notice, setNotice] = useState<{ text: string; problem?: true } | null>(null);
@@ -85,18 +78,7 @@ export function CategoriesScreen({
   const hidden = top.filter((c) => c.hidden && isManageable(c));
   return (
     <main class="rules-screen categories-screen" data-screen="categories">
-      <header class="screen-header">
-        <button type="button" class="secondary-button" onClick={onHome}>
-          ← Home
-        </button>
-        <h2>Categories</h2>
-        <span class={`save-status save-${saveState}`} role="status">
-          {saveState === 'saving' ? 'Saving…' : saveState === 'saved' ? '✓ Saved' : saveState === 'error' ? "Couldn't save — will try again" : ''}
-        </span>
-        <button type="button" class="lock-button" onClick={onLock}>
-          <span aria-hidden="true">🔒</span> Lock
-        </button>
-      </header>
+      <h2 class="visually-hidden">Categories</h2>
 
       <p class="rules-intro">
         Add your own categories, rename them, choose an icon, or hide the ones you don't use. Hiding only takes a category

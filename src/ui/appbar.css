@@ -1,0 +1,143 @@
+/* ---- The app bar: one row along the top of every screen ------------------ */
+
+.app-bar {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 10px 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+}
+
+/* On the transaction list the bar sits inside the pinned area, which has its own padding. */
+.pinned-top > .app-bar {
+  width: 100%;
+  padding: 0;
+}
+
+.app-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.app-brand .logo {
+  font-size: 24px;
+}
+
+.app-brand h1 {
+  margin: 0;
+  font-size: 19px;
+  letter-spacing: -0.3px;
+  white-space: nowrap;
+}
+
+.app-tabs,
+.pane-switch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.app-tab,
+.app-action,
+.pane-option {
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 14px;
+  border: var(--outline);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--ink);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.app-tab-active,
+.pane-option-active {
+  background: var(--sun);
+  color: #2d3a5a;
+  box-shadow: 3px 3px 0 var(--ink);
+}
+
+/* Backups is open: marked quietly, so no main tab looks chosen. */
+.app-action-active {
+  background: var(--track);
+}
+
+.app-tab:focus-visible,
+.app-action:focus-visible,
+.pane-option:focus-visible {
+  outline: 3px solid var(--sun);
+  outline-offset: 2px;
+}
+
+.app-tab-active:focus-visible,
+.pane-option-active:focus-visible {
+  outline-color: var(--ink);
+}
+
+.app-badge {
+  min-width: 22px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--clay);
+  color: #fff;
+  font-size: 13px;
+  line-height: 20px;
+  text-align: center;
+}
+
+.app-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.app-actions .save-status {
+  min-width: 6em;
+}
+
+.app-actions .lock-button {
+  margin: 0;
+  padding: 5px 14px;
+  white-space: nowrap;
+}
+
+/* ---- The Categories tab's Categories · Rules switch ---------------------- */
+
+.pane-switch {
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 14px 16px 0;
+}
+
+.pane-switch + main {
+  padding-top: 16px;
+}
+
+/* ---- Backups ------------------------------------------------------------ */
+
+.backups-view {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 24px 16px 48px;
+}
+
+/* ---- Home: "3 transactions in March need a category · Sort them" -------- */
+
+.to-sort-line {
+  margin: -6px 0 0;
+  font-size: 15px;
+  color: var(--ink-soft);
+}
+
+.to-sort-line .link-button {
+  font-size: 15px;
+}

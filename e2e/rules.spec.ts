@@ -4,6 +4,10 @@ import { expect, test, type Page } from '@playwright/test';
 
 const PASSPHRASE = 'synthetic test passphrase';
 
+/** A tab of the app bar: Home, Transactions (its name may add "N ready to sort") or Categories. */
+const tab = (page: Page, name: string) =>
+  page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: new RegExp(`^${name}`) });
+
 async function householdWith(page: Page, files: string[]) {
   await page.goto('/');
   await page.getByLabel('Passphrase', { exact: true }).fill(PASSPHRASE);
@@ -19,17 +23,15 @@ const coffee = (page: Page) => page.locator('.transaction-row', { hasText: 'Samp
 const panel = (page: Page) => page.getByRole('complementary', { name: 'Transaction details' });
 const coffeeCategories = async (page: Page) => (await coffee(page).locator('.category-chip').allTextContents()).map((s) => s.trim()).sort();
 const openRules = async (page: Page) => {
-  await page.getByRole('button', { name: '← Home' }).click();
-  await page.getByRole('button', { name: 'Category rules' }).click();
+  await tab(page, 'Categories').click();
+  await page.getByRole('navigation', { name: 'Categories or rules' }).getByRole('button', { name: 'Rules' }).click();
+  await expect(page.locator('[data-screen=rules]')).toBeVisible();
 };
-const openList = async (page: Page) => {
-  await page.getByRole('button', { name: '← Home' }).click();
-  await page.getByRole('button', { name: 'All transactions' }).click();
-};
+const openList = (page: Page) => tab(page, 'Transactions').click();
 
 test('one-time choices make no rule; "also" makes one that can be changed, corrected and deleted', async ({ page }) => {
   await householdWith(page, ['checking-2026-03.pdf', 'card-2026-03.pdf']);
-  await page.getByRole('button', { name: 'All transactions' }).click();
+  await tab(page, 'Transactions').click();
   await expect(coffee(page)).toHaveCount(3);
 
   // A one-time choice: only this transaction, no rule.
@@ -103,7 +105,7 @@ test('one-time choices make no rule; "also" makes one that can be changed, corre
 
 test('rules can be searched by name, ignoring capitals, without changing them', async ({ page }) => {
   await householdWith(page, ['checking-2026-03.pdf', 'card-2026-03.pdf']);
-  await page.getByRole('button', { name: 'All transactions' }).click();
+  await tab(page, 'Transactions').click();
   await coffee(page).filter({ hasText: 'Uncategorized' }).first().click();
   await panel(page).getByLabel(/Also use my choice for the/).check();
   await panel(page).getByRole('button', { name: 'Eating Out' }).click();
@@ -134,7 +136,7 @@ test('rules can be searched by name, ignoring capitals, without changing them', 
 
 test("a new category can be made from a rule's category picker and is chosen for that rule", async ({ page }) => {
   await householdWith(page, ['checking-2026-03.pdf', 'card-2026-03.pdf']);
-  await page.getByRole('button', { name: 'All transactions' }).click();
+  await tab(page, 'Transactions').click();
   await coffee(page).filter({ hasText: 'Uncategorized' }).first().click();
   await panel(page).getByLabel(/Also use my choice for the/).check();
   await panel(page).getByRole('button', { name: 'Eating Out' }).click();

@@ -4,6 +4,10 @@ import { expect, test, type Page } from '@playwright/test';
 
 const PASSPHRASE = 'synthetic test passphrase';
 
+/** A tab of the app bar: Home, Transactions (its name may add "N ready to sort") or Categories. */
+const tab = (page: Page, name: string) =>
+  page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: new RegExp(`^${name}`) });
+
 async function householdWith(page: Page, files: string[]) {
   await page.goto('/');
   await page.getByLabel('Passphrase', { exact: true }).fill(PASSPHRASE);
@@ -18,22 +22,19 @@ async function householdWith(page: Page, files: string[]) {
 const coffee = (page: Page) => page.locator('.transaction-row', { hasText: 'Sample Coffee Co' });
 const panel = (page: Page) => page.getByRole('complementary', { name: 'Transaction details' });
 const coffeeCategories = async (page: Page) => (await coffee(page).locator('.category-chip').allTextContents()).map((s) => s.trim()).sort();
-const home = (page: Page) => page.getByRole('button', { name: '← Home' }).click();
+const home = (page: Page) => tab(page, 'Home').click();
 const openCategories = async (page: Page) => {
-  await home(page);
-  await page.getByRole('button', { name: 'Categories', exact: true }).click();
+  await tab(page, 'Categories').click();
+  await page.getByRole('navigation', { name: 'Categories or rules' }).getByRole('button', { name: 'Categories' }).click();
   await expect(page.locator('[data-screen=categories]')).toBeVisible();
 };
-const openList = async (page: Page) => {
-  await home(page);
-  await page.getByRole('button', { name: 'All transactions' }).click();
-};
+const openList = (page: Page) => tab(page, 'Transactions').click();
 const add = (page: Page) => page.getByRole('region', { name: 'Add a category' });
 const row = (page: Page, name: string) => page.locator(`[data-category="${name}"]`);
 
 test('add, use, rename, hide and show again a category of our own, with its icon everywhere', async ({ page }) => {
   await householdWith(page, ['checking-2026-03.pdf', 'card-2026-03.pdf']);
-  await page.getByRole('button', { name: 'Categories', exact: true }).click();
+  await tab(page, 'Categories').click();
 
   // Name and type are both needed; names are unique within a type.
   await add(page).getByLabel('Name').fill('Childcare');
@@ -76,7 +77,7 @@ test('add, use, rename, hide and show again a category of our own, with its icon
   await expect(bar).toContainText('🧒');
 
   // Renaming keeps everything in it, and the new name shows everywhere.
-  await page.getByRole('button', { name: 'Categories', exact: true }).click();
+  await tab(page, 'Categories').click();
   await expect(row(page, 'Childcare')).toContainText('3 transactions');
   await row(page, 'Childcare').getByRole('button', { name: 'Change' }).click();
   await row(page, 'Childcare').getByLabel('Name').fill('Kids Care');
@@ -84,8 +85,8 @@ test('add, use, rename, hide and show again a category of our own, with its icon
   await expect(page.getByRole('status').filter({ hasText: 'Renamed to Kids Care.' })).toBeVisible();
   await openList(page);
   expect(await coffeeCategories(page)).toEqual(['🧒 Kids Care', '🧒 Kids Care', '🧒 Kids Care']);
-  await home(page);
-  await page.getByRole('button', { name: 'Category rules' }).click();
+  await tab(page, 'Categories').click();
+  await page.getByRole('navigation', { name: 'Categories or rules' }).getByRole('button', { name: 'Rules' }).click();
   await expect(page.locator('.rule-row', { hasText: 'Sample Coffee Co' })).toContainText('🧒 Kids Care');
 
   // Hiding keeps its transactions and totals; it just isn't offered when sorting.
@@ -97,7 +98,7 @@ test('add, use, rename, hide and show again a category of our own, with its icon
   await expect(hidden.locator('[data-category="Kids Care"]')).toContainText('3 transactions');
   await home(page);
   await expect(page.locator('.dash-bar', { hasText: 'Kids Care' })).toBeVisible();
-  await page.getByRole('button', { name: 'All transactions' }).click();
+  await tab(page, 'Transactions').click();
   expect(await coffeeCategories(page)).toEqual(['🧒 Kids Care', '🧒 Kids Care', '🧒 Kids Care']);
   await page.getByRole('combobox', { name: 'Category' }).selectOption({ label: 'Kids Care (hidden)' });
   await expect(page.locator('.transaction-row')).toHaveCount(3);
@@ -116,7 +117,7 @@ test('add, use, rename, hide and show again a category of our own, with its icon
 
 test('Personal Care is offered from the start, and an unused category of our own can be deleted', async ({ page }) => {
   await householdWith(page, ['checking-2026-03.pdf']);
-  await page.getByRole('button', { name: 'Categories', exact: true }).click();
+  await tab(page, 'Categories').click();
   // Nothing is hidden at first; the four retired built-ins are gone.
   await expect(page.getByRole('region', { name: 'Spending' }).locator('[data-category="Personal Care"] .category-chip')).toHaveText('💈 Personal Care');
   await expect(page.getByRole('region', { name: 'Hidden (0)' })).toContainText('Nothing is hidden.');
@@ -142,7 +143,7 @@ test('Personal Care is offered from the start, and an unused category of our own
 
 test('a new category can be made from the transaction panel and is chosen for that transaction at once', async ({ page }) => {
   await householdWith(page, ['checking-2026-03.pdf', 'card-2026-03.pdf']);
-  await page.getByRole('button', { name: 'All transactions' }).click();
+  await tab(page, 'Transactions').click();
   await coffee(page).filter({ hasText: 'Uncategorized' }).first().click();
   await panel(page).getByLabel('Note').fill('Team treat');
 
