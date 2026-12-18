@@ -3,10 +3,11 @@
  * ledger: totals come from `summarize()` (PROJECT_PRINCIPLES.md §10), so the
  * dashboard and the transaction list can never disagree.
  */
-import { summarize, type CategoryTotal, type PeriodSummary } from '../domain/calculations';
+import { allocate, summarize, type CategoryTotal, type PeriodSummary } from '../domain/calculations';
 import { comparable, monthCoverage, type MonthCoverage } from '../domain/coverage';
-import { addMonths, monthOf, monthRange, type IsoMonth } from '../domain/dates';
-import type { Category, Id } from '../domain/types';
+import { addMonths, inRange, monthOf, monthRange, type IsoMonth } from '../domain/dates';
+import type { Cents } from '../domain/money';
+import type { Category, Id, IsoDate } from '../domain/types';
 import type { LedgerDocument } from '../storage/ledger';
 
 /** The order money coming in is listed in; anything else follows, largest first. */
@@ -112,4 +113,56 @@ export function comparisons(ledger: LedgerDocument, month: IsoMonth): Comparison
     result.push({ kind, against, differenceCents: spent(month) - spent(against) });
   }
   return result;
+}
+
+/** One line under an opened bar: what one transaction counted toward it. */
+export interface CategoryLine {
+  transactionId: Id;
+  postedDate: IsoDate;
+  merchant: string;
+  accountId: Id;
+  /** What it counted toward the bar, in the bar's own sign (a linked refund under spending is negative). */
+  amountCents: Cents;
+  /** Money back on spending: it reduces the bar. */
+  isRefund?: true;
+  /** Only part of the transaction counts here (it was split); `wholeCents` is the whole amount. */
+  isSplitPart?: true;
+  wholeCents?: Cents;
+}
+
+/**
+ * The transactions behind one dashboard bar, newest first. Built on the same
+ * allocations, month range and roll-up to top-level categories as
+ * `summarize()`, so the lines always add up exactly to the bar's total: a
+ * split transaction contributes only its parts in this category, and a
+ * linked refund appears as a negative amount.
+ */
+export function categoryLines(
+  ledger: Pick<LedgerDocument, 'transactions' | 'categories'>,
+  month: IsoMonth,
+  categoryId: Id,
+  recognition: 'income' | 'expense',
+): CategoryLine[] {
+  const categories = new Map(ledger.categories.map((c) => [c.id, c]));
+  const topLevel = (id: Id) => categories.get(id)?.parentId ?? id; // as in summarize()
+  const range = monthRange(month);
+  const lines: { line: CategoryLine; order: number }[] = [];
+  ledger.transactions.forEach((t, order) => {
+    if (!inRange(t.postedDate, range)) return;
+    const allocations = allocate(t, categories);
+    const here = allocations.filter((a) => a.recognition === recognition && topLevel(a.categoryId) === categoryId);
+    if (here.length === 0) return;
+    let amountCents = 0;
+    for (const a of here) amountCents += a.amountCents;
+    const line: CategoryLine = { transactionId: t.id, postedDate: t.postedDate, merchant: t.merchant, accountId: t.accountId, amountCents };
+    if (recognition === 'expense' && amountCents < 0) line.isRefund = true;
+    if (here.length < allocations.length) {
+      line.isSplitPart = true;
+      line.wholeCents = Math.abs(t.amountCents);
+    }
+    lines.push({ line, order });
+  });
+  return lines
+    .sort((a, b) => b.line.postedDate.localeCompare(a.line.postedDate) || b.order - a.order)
+    .map((l) => l.line);
 }

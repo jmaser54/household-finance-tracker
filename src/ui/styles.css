@@ -95,41 +95,6 @@ h1 {
   letter-spacing: -0.5px;
 }
 
-.header-compact {
-  text-align: left;
-}
-
-.header-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.header-compact .logo {
-  font-size: 26px;
-}
-
-.header-compact h1 {
-  margin: 0;
-  font-size: 22px;
-  letter-spacing: -0.3px;
-}
-
-.header-actions {
-  margin-left: auto;
-}
-
-.header-compact .lock-button {
-  margin-top: 0;
-  white-space: nowrap;
-}
-
-@media (max-width: 480px) {
-  .header-compact h1 {
-    font-size: 19px;
-  }
-}
-
 .tagline {
   margin: 6px 0 0;
   color: var(--ink-soft);
@@ -739,21 +704,36 @@ h1 {
   border-bottom: 3px solid var(--track);
 }
 
+/* The month arrows: filled and raised like the main buttons, so they're easy to spot. */
 .month-step {
-  font: inherit;
-  font-size: 24px;
-  font-weight: 800;
-  line-height: 1;
-  width: 40px;
-  height: 40px;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
   border: var(--outline);
   border-radius: 999px;
-  background: var(--card);
-  color: var(--ink);
+  background: var(--sun);
+  box-shadow: 3px 3px 0 var(--ink);
+  color: #2d3a5a;
   cursor: pointer;
 }
 
+.month-step:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+.month-step:active:not(:disabled) {
+  box-shadow: 1px 1px 0 var(--ink);
+  transform: translate(2px, 2px);
+}
+
+/* No earlier or later month: flat and faded, clearly not something to press. */
 .month-step:disabled {
+  background: var(--card);
+  box-shadow: none;
+  color: var(--ink);
   opacity: 0.35;
   cursor: default;
 }
@@ -1034,20 +1014,6 @@ h1 {
   color: var(--ink-soft);
 }
 
-.dash-footer {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  align-items: center;
-  padding-top: 6px;
-  border-top: 3px solid var(--track);
-}
-
-.dash-footer .primary-button {
-  font-size: 16px;
-  padding: 9px 18px;
-}
-
 .view-total {
   margin: 0;
   font-weight: 700;
@@ -1075,23 +1041,6 @@ h1 {
   padding: 16px 16px 12px;
   background: var(--paper);
   border-bottom: 3px solid var(--track);
-}
-
-.screen-header {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  flex-wrap: wrap;
-}
-
-.screen-header h2 {
-  margin: 0;
-  font-size: 28px;
-  flex: 1;
-}
-
-.screen-header .lock-button {
-  margin: 0;
 }
 
 .save-status {
@@ -1188,61 +1137,6 @@ h1 {
   gap: 14px;
   min-width: 0;
   margin-bottom: 52px;
-}
-
-.day-group ul {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  background: var(--card);
-  border: var(--outline);
-  border-radius: 18px;
-  overflow: hidden;
-}
-
-.day-group li + li {
-  border-top: 2px dashed var(--track);
-}
-
-.day-heading {
-  position: sticky;
-  top: var(--pinned-height, 0px);
-  z-index: 2;
-  background: var(--paper);
-  margin: 0 0 6px;
-  padding: 4px 6px;
-  font-size: 15px;
-  color: var(--ink-soft);
-}
-
-.transaction-row {
-  width: 100%;
-  font: inherit;
-  color: inherit;
-  background: none;
-  border: 0;
-  padding: 10px 14px;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto auto;
-  gap: 12px;
-  align-items: center;
-  text-align: left;
-  cursor: pointer;
-}
-
-.transaction-row:hover,
-.transaction-row:focus-visible {
-  background: var(--track);
-  outline: none;
-}
-
-.transaction-row.selected {
-  background: var(--sky);
-}
-
-.transaction-row.movement .row-name,
-.transaction-row.movement .row-amount {
-  color: var(--ink-soft);
 }
 
 .row-name {

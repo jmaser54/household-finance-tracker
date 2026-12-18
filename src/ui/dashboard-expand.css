@@ -1,0 +1,204 @@
+/* Translucent ink and card tones, spelled out per theme: color-mix() needs
+   WebKit 16.2, newer than the macOS 12 WebKit the app supports. */
+:root {
+  --expand-shade: rgba(45, 58, 90, 0.1);
+  --expand-hairline: rgba(45, 58, 90, 0.14);
+  --expand-hover: rgba(255, 255, 255, 0.55);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --expand-shade: rgba(243, 234, 214, 0.1);
+    --expand-hairline: rgba(243, 234, 214, 0.14);
+    --expand-hover: rgba(42, 51, 80, 0.55);
+  }
+}
+
+/*
+ * Home: a category bar opened in place, with the transactions it counts
+ * listed beneath it (Dashboard.tsx, BarPanel).
+ */
+.dash-bar-item {
+  display: grid;
+  gap: 4px;
+}
+
+/* A fifth column for the chevron that shows whether the bar is open. */
+.dash-bars .dash-bar-button {
+  grid-template-columns: minmax(0, 11em) minmax(60px, 1fr) 5.5em 3em 1em;
+}
+
+@media (max-width: 620px) {
+  .dash-bars .dash-bar-button {
+    grid-template-columns: minmax(0, 1fr) 5em 3em 1em;
+  }
+}
+
+.dash-bar-chevron {
+  color: var(--ink-soft);
+  font-size: 14px;
+  text-align: center;
+  transform: rotate(-90deg);
+  transition: transform 0.15s ease;
+}
+
+.dash-bar-open .dash-bar-button {
+  background: var(--paper);
+  border-color: var(--track);
+}
+
+.dash-bar-open .dash-bar-chevron {
+  transform: none;
+  color: var(--ink);
+}
+
+.bar-panel {
+  margin: 0 0 8px 12px;
+  padding: 4px 12px 8px;
+  background: var(--track);
+  border-radius: 14px;
+  box-shadow: inset 0 2px 0 var(--expand-shade);
+  animation: bar-panel-in 0.16s ease-out;
+}
+
+@keyframes bar-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bar-panel {
+    animation: none;
+  }
+  .dash-bar-chevron {
+    transition: none;
+  }
+}
+
+.bar-panel-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.bar-panel-rows li + li {
+  border-top: 1px solid var(--expand-hairline);
+}
+
+.bar-panel-row {
+  width: 100%;
+  min-height: 36px;
+  display: grid;
+  grid-template-columns: 3.6em minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 6px;
+  font: inherit;
+  font-size: 15px;
+  text-align: left;
+  color: var(--ink);
+  background: none;
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.bar-panel-row:hover {
+  background: var(--expand-hover);
+}
+
+.bar-panel-row:focus-visible,
+.bar-panel-close:focus-visible {
+  outline: 3px solid var(--sun);
+  outline-offset: 1px;
+}
+
+.bar-panel-date {
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.bar-panel-name {
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.bar-panel-merchant {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
+}
+
+.bar-panel-account {
+  flex: none;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+
+.bar-panel-amount {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.bar-panel-value {
+  min-width: 5.5em;
+  text-align: right;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.bar-panel-tag,
+.bar-panel-note {
+  color: var(--ink-soft);
+  font-size: 12px;
+}
+
+.bar-panel-tag {
+  padding: 0 6px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+}
+
+.bar-panel-more {
+  margin: 4px 6px 0;
+  font-size: 14px;
+}
+
+.bar-panel-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  margin-top: 6px;
+  padding: 8px 6px 0;
+  border-top: 1px solid var(--expand-hairline);
+  font-size: 14px;
+}
+
+.bar-panel-total {
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.bar-panel-close {
+  margin-left: auto;
+  padding: 2px 12px;
+  font: inherit;
+  font-size: 14px;
+  color: var(--ink);
+  background: var(--card);
+  border: 2px solid var(--ink-soft);
+  border-radius: 999px;
+  cursor: pointer;
+}

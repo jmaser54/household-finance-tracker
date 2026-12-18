@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_CATEGORIES } from '../domain/categories';
 import { summarize } from '../domain/calculations';
 import { SCHEMA_VERSION, type Category, type Transaction } from '../domain/types';
-import { ruleFor, setCategory, upgradeLedger } from '../review/edits';
+import { ruleFor, setCategory, upgradeLedger, winningRule } from '../review/edits';
 import { addCategory, renameCategory, setCategoryHidden, setCategoryIcon } from '../review/categories';
 import { activeRules, ruleUsage, unknownRuleTransactions } from '../review/rules';
 import { confirmRestore, makeBackup, openBackup, openHousehold, saveHousehold } from './household';
@@ -109,7 +109,7 @@ describe('opening data saved by version 1', () => {
     });
     expect(unknownRuleTransactions(opened)).toEqual([]);
     // It still sorts future imports.
-    expect(ruleFor(opened.rules, 'CORNER MARKET', -100)?.id).toBe('rule-1');
+    expect(winningRule(ruleFor(opened.rules, { merchant: 'CORNER MARKET', originalDescription: '', amountCents: -100 }))?.id).toBe('rule-1');
   });
 
   it('survives the encrypted save, a restart and a backup restore unchanged', async () => {
@@ -250,7 +250,7 @@ describe('opening data saved by version 3 (four built-in categories retired)', (
     expect(opened.rules).toEqual(V3.rules);
     expect(summarize(opened.transactions, opened.categories, MARCH)).toEqual(summarize(V3.transactions, V3.categories, MARCH));
     // The rule into Kids & Family keeps sorting new imports there.
-    expect(ruleFor(opened.rules, 'Example Toy Shop', -100)?.set.categoryId).toBe('exp.kids');
+    expect(winningRule(ruleFor(opened.rules, { merchant: 'Example Toy Shop', originalDescription: '', amountCents: -100 }))?.set.categoryId).toBe('exp.kids');
   });
 
   it('survives the encrypted save, a restart and a backup restore, and is never put back as built-in', async () => {

@@ -3,6 +3,10 @@ import { expect, test, type Page } from '@playwright/test';
 
 const PASSPHRASE = 'synthetic test passphrase';
 
+/** A tab of the app bar: Home, Transactions (its name may add "N ready to sort") or Categories. */
+const tab = (page: Page, name: string) =>
+  page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: new RegExp(`^${name}`) });
+
 async function householdWith(page: Page, files: string[]) {
   await page.goto('/');
   await page.getByLabel('Passphrase', { exact: true }).fill(PASSPHRASE);
@@ -37,25 +41,36 @@ test('opens on the latest complete month, and every number opens the transaction
   const cameFrom = page.getByRole('region', { name: 'Where it came from' });
   await expect(cameFrom.locator('.dash-bar-name').first()).toContainText('Paychecks');
 
-  // A category opens exactly the transactions it counts, with a total that matches the bar.
+  // A category opens in place exactly the transactions it counts, adding up to the bar.
   const went = page.getByRole('region', { name: 'Where it went' });
   const groceries = went.getByRole('button', { name: /^Groceries: / });
   const barDollars = cents((await groceries.locator('.dash-bar-value').textContent()) ?? '');
   await groceries.click();
+  await expect(groceries).toHaveAttribute('aria-expanded', 'true');
+  const panel = page.getByRole('region', { name: 'Groceries in March 2026' });
+  const lines = (await panel.locator('.bar-panel-value').allTextContents()).map((t) => cents(t.replace('−', '-')));
+  expect(lines.length).toBeGreaterThan(0);
+  const panelTotal = cents(((await panel.getByTestId('bar-panel-total').textContent()) ?? '').replace('−', '-'));
+  expect(lines.reduce((a, b) => a + b, 0)).toBe(panelTotal);
+  expect(Math.abs(panelTotal - barDollars)).toBeLessThanOrEqual(50); // the bar is rounded to whole dollars
+  await expect(page.locator('[data-screen=dashboard]')).toBeVisible();
+
+  // …and from there, the full list.
+  await panel.getByRole('button', { name: 'See all in Transactions ›' }).click();
   await expect(page.locator('[data-screen=transactions]')).toBeVisible();
   await expect(month(page)).toHaveValue('2026-03');
   await expect(page.getByRole('combobox', { name: 'Category' })).toHaveValue('exp.groceries');
-  await expect(page.getByRole('button', { name: /^Spending only/ })).toBeVisible();
+  await expect(page.getByRole('combobox', { name: 'Type' })).toHaveValue('spending');
   const total = page.getByTestId('view-total');
   await expect(total).toContainText('Groceries, March 2026:');
   const totalCents = cents(((await total.textContent()) ?? '').split(':')[1] ?? '');
   const rows = await page.locator('.transaction-row .row-amount').allTextContents();
   expect(rows.length).toBeGreaterThan(0);
   expect(-rows.map(cents).reduce((a, b) => a + b, 0)).toBe(totalCents);
-  expect(Math.abs(totalCents - barDollars)).toBeLessThanOrEqual(50); // the bar is rounded to whole dollars
+  expect(totalCents).toBe(panelTotal);
 
   // Back home, the same month is still shown.
-  await page.getByRole('button', { name: '← Home' }).click();
+  await tab(page, 'Home').click();
   await expect(month(page)).toHaveValue('2026-03');
 
   // Moves between accounts are listed apart and open on their own.
@@ -66,7 +81,7 @@ test('opens on the latest complete month, and every number opens the transaction
   await expect(page.locator('.transaction-row')).toHaveCount(count);
   for (const row of await page.locator('.transaction-row').all()) await expect(row).toContainText('Moved between your accounts');
   await expect(page.getByTestId('view-total')).toContainText("These aren't counted as spending or money coming in.");
-  await page.getByRole('button', { name: '← Home' }).click();
+  await tab(page, 'Home').click();
   await expect(month(page)).toHaveValue('2026-03');
 
   // "Sort these" opens the month's uncategorized spending; each choice opens the next.
@@ -128,4 +143,19 @@ test('spending is compared with last month only when both months had the same ac
   // March has nothing before it to compare with.
   await page.getByRole('button', { name: 'Previous month' }).click();
   await expect(compared).toHaveCount(0);
+});
+
+test('after adding statements that complete a newer month, the dashboard opens on it', async ({ page }) => {
+  await householdWith(page, ['checking-2026-03.pdf']);
+  await expect(month(page)).toHaveValue('2026-03');
+  await expect(page.getByRole('button', { name: 'Next month' })).toBeDisabled();
+
+  // April's statement, added from the dashboard: April is now the latest complete month.
+  await page.getByTestId('statement-input').setInputFiles('tests/fixtures/synthetic/checking-2026-04.pdf');
+  await expect(page.getByText('Reading…')).toHaveCount(0, { timeout: 20_000 });
+  await page.getByRole('button', { name: /^Add \d+ transactions$/ }).click();
+  await expect(page.locator('[data-screen=dashboard]')).toBeVisible();
+  await expect(month(page)).toHaveValue('2026-04');
+  await expect(badge(page)).toHaveText('✓ Complete month');
+  await expect(page.getByRole('button', { name: 'Previous month' })).toBeEnabled();
 });

@@ -20,8 +20,8 @@ import {
 } from '../review/categories';
 import type { LedgerDocument } from '../storage/ledger';
 import { lookFor, usualLook } from './categoryLook';
+import { CategoryKindSwitch } from './CategoryKind';
 import { CATEGORY_PROBLEM as PROBLEM, CategoryForm, IconPicker } from './NewCategory';
-import type { SaveState } from './saveQueue';
 
 const KIND_LABEL: Record<Category['kind'], string> = {
   expense: 'Spending',
@@ -33,16 +33,10 @@ const plural = (count: number, one: string, many = `${one}s`) => `${count} ${cou
 
 export function CategoriesScreen({
   ledger,
-  saveState,
   onChange,
-  onHome,
-  onLock,
 }: {
   ledger: LedgerDocument;
-  saveState: SaveState;
   onChange: (ledger: LedgerDocument) => void;
-  onHome: () => void;
-  onLock: () => void;
 }) {
   const [editingId, setEditingId] = useState<Id | null>(null);
   const [notice, setNotice] = useState<{ text: string; problem?: true } | null>(null);
@@ -85,18 +79,7 @@ export function CategoriesScreen({
   const hidden = top.filter((c) => c.hidden && isManageable(c));
   return (
     <main class="rules-screen categories-screen" data-screen="categories">
-      <header class="screen-header">
-        <button type="button" class="secondary-button" onClick={onHome}>
-          ← Home
-        </button>
-        <h2>Categories</h2>
-        <span class={`save-status save-${saveState}`} role="status">
-          {saveState === 'saving' ? 'Saving…' : saveState === 'saved' ? '✓ Saved' : saveState === 'error' ? "Couldn't save — will try again" : ''}
-        </span>
-        <button type="button" class="lock-button" onClick={onLock}>
-          <span aria-hidden="true">🔒</span> Lock
-        </button>
-      </header>
+      <h2 class="visually-hidden">Categories</h2>
 
       <p class="rules-intro">
         Add your own categories, rename them, choose an icon, or hide the ones you don't use. Hiding only takes a category
@@ -283,10 +266,11 @@ function CategoryEditor({
               ? `Its ${plural(count, 'transaction')} stay in ${category.name} and still count in your totals.`
               : 'You can show it again at any time.'}
             {use.activeRules > 0 &&
-              ` ${plural(use.activeRules, 'rule')} still ${use.activeRules === 1 ? 'sorts' : 'sort'} new transactions into it; you can change ${use.activeRules === 1 ? 'it' : 'them'} under Category rules.`}
+              ` ${plural(use.activeRules, 'rule')} still ${use.activeRules === 1 ? 'sorts' : 'sort'} new transactions into it; you can change ${use.activeRules === 1 ? 'it' : 'them'} under Categories → Rules.`}
           </p>
         </div>
       )}
+      <CategoryKindSwitch ledger={ledger} category={category} onDone={onDone} />
       {deletable && (
         <div class="category-hide">
           <button type="button" class="link-button danger-link" onClick={remove}>

@@ -2,7 +2,7 @@
 
 Companion to [`PROJECT_PRINCIPLES.md`](../PROJECT_PRINCIPLES.md). The principles say *what must be true*; this file says *how*. If they disagree, the principles win and this file gets fixed.
 
-**Status (2026-12-15):** Phases A (Mac app shell), B (encrypted storage, lock and unlock), C (encrypted backup and restore), D (PDF statement import and review), E1 (see and sort) and E2 (the month dashboard) are implemented. Anything not marked *done* is still a plan.
+**Status (2026-12-17):** Phases A (Mac app shell), B (encrypted storage, lock and unlock), C (encrypted backup and restore), D (PDF statement import and review), E1 (see and sort) and E2 (the month dashboard) are implemented, as are category rules management with keyword rules (§9c), the household's own categories with icons and type switching (§9d), the app bar (§9e), the transaction register (§9a) and inline dashboard detail (§9b). The integrated build (branch `claude/household-integrated-review`) is tested on synthetic data and has not yet been tried on the household Mac. Anything not marked *done* is still a plan. Where this file describes a check, §11 says which ones CI actually runs.
 
 ## 1. Shape of the app
 
@@ -34,16 +34,16 @@ Companion to [`PROJECT_PRINCIPLES.md`](../PROJECT_PRINCIPLES.md). The principles
 | UI | Existing Preact + Vite build | Reuse what exists; it already ships no network code and a strict CSP |
 | Logic | Existing `src/domain` (TypeScript) | Already tested; runs unchanged in the app window |
 | Storage | One encrypted file, plus the previous version | Simple and atomic, and Time Machine backs it up (encrypted) |
-| Encryption | `age` format via its Rust crate (recommended, §5) | No custom cryptography; backups recoverable with an independent tool |
+| Encryption | `age` format via its Rust crate (recommended, §5) | No custom cryptography; backups expected to be recoverable with an independent tool, because they use the standard format (untested and unverified, §11) |
 | Updates | Manual: install a newer build | No network code at all |
 | Getting it onto the Mac | Built in GitHub Actions on macOS; download and open (§12) | No paid signing; no toolchain needed on your Mac |
 
-**Retired:** GitHub Pages hosting and its deploy workflow, the dedicated-origin plan (D1), IndexedDB, and the earlier browser-side Argon2 (`@noble/hashes`) recommendation. The Pages deploy workflow will be deleted in Phase A.
+**Retired:** GitHub Pages hosting and its deploy workflow, the dedicated-origin plan (D1), IndexedDB, and the earlier browser-side Argon2 (`@noble/hashes`) recommendation. The Pages deploy workflow was deleted in Phase A; `.github/workflows/ci.yml` is the only workflow.
 
 ## 3. What is reused
 
-- **Unchanged:**
-  - `src/domain/*` and its 92 unit tests;
+- **Unchanged** (at the time of Phase A):
+  - `src/domain/*` and its unit tests;
   - the Preact UI and styles;
   - `index.html` with its CSP;
   - the source guard, build-output and repo-hygiene checks;
@@ -90,7 +90,7 @@ This was shown by re-signing copies of one CI-only smoke build with each entitle
 
 | Option | What *we* would design | Assurance (stated honestly) | Dependency weight | Recover a backup without the app |
 |---|---|---|---|---|
-| **`age` 0.12.1 (Rust)**, standard age-v1 format: scrypt + ChaCha20-Poly1305, chunked | **Nothing.** We call encrypt or decrypt on a whole file. | Format by Filippo Valsorda and Ben Cox with a public spec and an independent Go reference implementation. The cipher crate it uses (`chacha20poly1305`) had one NCC Group audit. **I found no independent audit of the `age` crate itself or of `scrypt`.** Released July 2026. | Heavier: about 24 direct crates, including unused post-quantum and translation crates. Pre-1.0 version number. | **Yes:** the `age` command-line tool (`brew install age`) |
+| **`age` 0.12.1 (Rust)**, standard age-v1 format: scrypt + ChaCha20-Poly1305, chunked | **Nothing.** We call encrypt or decrypt on a whole file. | Format by Filippo Valsorda and Ben Cox with a public spec and an independent Go reference implementation. The cipher crate it uses (`chacha20poly1305`) had one NCC Group audit. **I found no independent audit of the `age` crate itself or of `scrypt`.** Released July 2026. | Heavier: about 24 direct crates, including unused post-quantum and translation crates. Pre-1.0 version number. | **Expected, not verified:** the standard format should open with the `age` command-line tool (`brew install age`); this is untested (§7, §11) |
 | RustCrypto `argon2` + `chacha20poly1305` / `aes-gcm` | Our own file format: headers, nonces, key handling | Ciphers NCC-audited once; `argon2` makes no audit claim | Small | Only with our documented recipe |
 | Apple WebCrypto in the window (AES-GCM + PBKDF2) | Our own format, in JavaScript | Apple's built-in cryptography; very mature. PBKDF2 is **not** memory-hard. | None | Recipe only |
 | `@noble/hashes` Argon2id + WebCrypto (previous plan) | Our own format | The library is audited, but its **Argon2 module is outside that audit** | 1 | Recipe only |
@@ -99,11 +99,11 @@ This was shown by re-signing copies of one CI-only smoke build with each entitle
 **Recommendation: `age`.**
 - In small projects the realistic danger is mistakes in *combining* primitives, such as nonce handling, header binding, and truncation. `age` removes that whole class: we write no cryptographic construction.
 - Its passphrase mode is memory-hard (scrypt, which targets about 1 second of work).
-- Every backup can be opened with a well-known independent tool, which is the strongest recovery story available.
+- Because backups use the standard format, they are expected to open with a well-known independent tool, which would be the strongest recovery story available. This is untested and unverified: neither CI nor the household has decrypted a backup with that tool yet (§7, §11, go-live checklist §14).
 
 **Trade-offs and mitigations:**
-- **No confirmed audit of the `age` crate.** The format and the Go implementation are widely used and reviewed by the community, but that is not an audit. Interoperability tests (§11) show the formats match; they do not prove security.
-- **Larger dependency tree.** Mitigations: pin the exact version, run RustSec advisory checks in CI, record it in §13, and enable no optional features.
+- **No confirmed audit of the `age` crate.** The format and the Go implementation are widely used and reviewed by the community, but that is not an audit. Interoperability tests would show the formats match, not prove security; none are run yet (§11).
+- **Larger dependency tree.** Mitigations: pin the exact version (enforced by `check-desktop-config.mjs`), record it in §13, enable no optional features, and check for networking crates in CI. A RustSec advisory check in CI was planned but is **not run today** (§11).
 
 If you prefer the smallest dependency set, the RustCrypto option is the alternative, but then we would own a file format.
 
@@ -121,7 +121,7 @@ If you prefer the smallest dependency set, the RustCrypto option is the alternat
 **Limitations to state plainly:**
 - `age` does not hide a file's approximate size.
 - `age` has no notion of "who made this file": anyone with the passphrase can create a valid one.
-- No independent audit of the crate was found. Interoperability tests in Phase C check format compatibility, not security.
+- No independent audit of the crate was found. The Rust tests check that files start with the standard age header; they do not decrypt with an independent implementation, and that would show format compatibility, not security.
 
 **How it is used (*done*, Phase B; `src-tauri/src/vault.rs`, `src-tauri/src/commands.rs`):**
 - **Data file:** `ledger.age` holds the whole ledger as one JSON document, encrypted with the household passphrase.
@@ -212,7 +212,7 @@ The types live in `src/domain/types.ts` and the taxonomy in `src/domain/categori
   - statements (period, balances, PDF SHA-256, validation results);
   - transactions (signed integer cents, an immutable original description, an editable merchant, kind, classification with confidence and reasons, optional splits, transfer and refund links);
   - categories (`Category`: id, name, kind, optional parent, `builtIn`, `hidden`; since v3 an optional `icon` from `src/domain/icons.ts` and, on built-ins, `setByHousehold` marking a name or visibility the household chose; the household's own have `own.<random id>` ids);
-  - rules (`CategorizationRule`: match on a name, case-insensitive, and direction; the category to set; `createdAt`, and since v2 `updatedAt` and `deletedAt`);
+  - rules (`CategorizationRule`: a match, with direction; the category to set; `createdAt`, and since v2 `updatedAt` and `deletedAt`). An exact name rule matches `field: 'merchant'`, `mode: 'equals'`, case-insensitive; a keyword rule matches `field: 'description'`, `mode: 'contains'`. Both shapes were already allowed by the v4 types, so keyword rules needed no schema change;
   - settings.
 - **Rule attribution:** a transaction sorted by a rule has `classification.source = 'rule'` and `classification.ruleId`. Choosing or confirming a category by hand sets `source = 'user'` (a confirmed one may keep its `ruleId`, but it is the person's). A deleted rule is kept so these links stay valid.
 - **Sign convention:** negative means money out or debt up; positive means money in or debt down.
@@ -320,33 +320,51 @@ The types live in `src/domain/types.ts` and the taxonomy in `src/domain/categori
 ## 9a. Seeing and sorting transactions (*done*, review phase 1)
 
 - **Home** is the month dashboard (§9b) once anything is imported. The example with made-up numbers shows only before then.
-- **Transaction list** (`src/ui/Transactions.tsx`): newest first under day headings, with the title row, filters and current day heading pinned while scrolling; tidy name, account, category chip and amount (money in green with "+"); transfers and card payments are quieter and say "Moved between your accounts". One search box (name, statement text, note, or amount), filters for month, category and account, and an **Only ready to sort** toggle. *Ready to sort* means Uncategorized, or flagged for a closer look (a possible paycheck, an unmatched refund, an unpaired transfer, a date the statement didn't print).
+- **Transaction register** (`src/ui/Transactions.tsx`, `transactionOrder.ts`, `transactions-table.css`): a table of Date · Description (tidy name, with the statement's original text in grey) · Account · Category · Amount (money in green with "+"); transfers and card payments are quieter and say "Moved between your accounts". The app bar, filters and the table's header row stay pinned while scrolling.
+  - **Sorting:** click a header to sort by it, again to reverse (`aria-sort`, ▲/▼). Default: date, newest first. Ties fall back to date, newest first, then id (`sortTransactions`).
+  - **Filters:** one search box (name, statement text, note, or amount), Month, Category, Account, **Type** (All / Spending / Money in / Moved between accounts), a **Ready to sort (N)** toggle, and **Clear filters** whenever any filter is set. Type replaces the earlier removable view chip: dashboard drilldowns set it, and it uses `viewTotal()` over `summarize()`. In the Moved between accounts type the Category filter applies too, by the category shown.
+  - A result count ("N of M transactions"), never a sum of the rows shown. A dashboard view keeps its total line (§9b).
+  - The first 300 rows are drawn, with **Show more**, so a long history stays quick on an older Mac.
+  - Rows open with a click or Enter/Space; Escape closes the panel and returns focus to the row. With the panel open, the Account column moves onto the grey description line.
+  - *Ready to sort* means Uncategorized, or flagged for a closer look (a possible paycheck, an unmatched refund, an unpaired transfer, a date the statement didn't print).
 - **Side panel:** a grid of category buttons (icon and colour each), with spending and money in apart and transfers last; an editable name, with the statement's original text always shown and never edited; a note; **Looks right** for a flagged guess that is correct. Choosing changes only that transaction. When other transactions have the same name and direction, an **unticked** checkbox names the exact count to apply it to them and to future imports too (stored as a rule; it never touches anything set by hand). While sorting, the next one waiting opens by itself; "All sorted — nice work!" when none are left.
-- **Logic** (`src/review/edits.ts`, pure): `setCategory`, `othersLike`, `looksRight`, `setName`, `setNote`, `ruleFor` (used by the import), `kindFor` (spending or income given to a transfer makes it count; a transfer category stops it counting), and `upgradeLedger`, run when a household opens: built-in categories refreshed by id, starting guesses and tidier names only where nothing was set by hand.
+- **Logic** (`src/review/edits.ts`, pure): `setCategory`, `othersLike`, `looksRight`, `setName`, `setNote`, `ruleFor` (which rule sorts a transaction, §9c), `kindFor` (spending or income given to a transfer makes it count; a transfer category stops it counting), and `upgradeLedger`, run when a household opens: built-in categories refreshed by id, starting guesses and tidier names only where nothing was set by hand.
 - **Saving:** each change shows at once and is saved in the background (`src/ui/saveQueue.ts`), one encrypted save at a time; changes made meanwhile go in the next save. Locking (including auto-lock), backups and imports wait for the last save. A failed save is shown and retried.
 
 ## 9c. Category rules (*done*)
 
-- **Screen** (`src/ui/Rules.tsx`, from the dashboard footer): rules in use, each with its name, direction, category and how many past transactions it sorted (and how many are no longer in its category); deleted rules that still have sorted transactions. One rule shows what it does, an edit form with a plain explanation of the effect before saving, delete with a confirmation, the past transactions it sorted with checkboxes, and the ones the person has since set or confirmed (read-only).
+- **Screen** (`src/ui/Rules.tsx`, `src/ui/KeywordRules.tsx`; Categories → Rules): rules in use, each with its name, direction, category and how many past transactions it sorted (and how many are no longer in its category); deleted rules that still have sorted transactions. One rule shows what it does, an edit form with a plain explanation of the effect before saving, delete with a confirmation, the past transactions it sorted with checkboxes, and the ones the person has since set or confirmed (read-only).
 - **Logic** (`src/review/rules.ts`, pure): `activeRules`, `ruleUsage` (sorted / differs / yours), `unknownRuleTransactions`, `editRule` (refuses an empty name, an unknown category, or a name another rule already matches; no transaction changes), `deleteRule` (sets `deletedAt`; no transaction changes), `previewBringInLine` / `bringInLine` and `previewSendBack` / `sendBack` (only transactions with `source = 'rule'` and that `ruleId`; sending back sets Uncategorized by direction, `source = 'default'`, no `ruleId`).
 - **Search** narrows the rule list by the name a rule matches (`ruleMatches`, ignoring capitals and extra spaces); it never changes a rule.
 - `ruleFor` (imports) and "also" ignore deleted rules; "also" after a deletion makes a new rule.
+- **Keyword rules** ("Statement says “…”"): `ruleMatchesTransaction` matches the keyword anywhere in the original statement description, after `tidyText` (capitals and repeated spaces ignored), and respects direction (out, in, or either). `addKeywordRule` refuses an empty keyword, an unknown or moves-between-accounts category, and a duplicate keyword with the same direction; it changes no transaction. `editRule`'s duplicate check compares field and mode, so a keyword rule and a name rule with the same text are different rules.
+- **Precedence** (`ruleFor`, the one function used by `applyImport` in `src/import/plan.ts` and by every preview): an exact name rule beats any keyword rule; otherwise the longest keyword wins; equal-length keywords into different categories are a conflict, so none applies and the import adds a reason naming them and marks the transaction for review; equal-length keywords into the same category are one answer, credited to the first (oldest) rule. Transfer and card-payment matching runs after classification and still wins (tested with a "PAYMENT" rule).
+- **Past matches** (`previewApplyToPast` / `applyToPast`): optional, one preview, one confirmation. Never changes `source: 'user'` transactions, splits, moves between accounts, ones another rule outranks, or ones where rules disagree; eligibility is checked again on apply. Changes record `source: 'rule'`, `ruleId`, confidence 0.9 and "Your rule: statement says “…”". `previewKeywordRule` drives the live count under the form and its tie warning; `ruleConflicts` lists "These rules disagree" on the pane.
+- **Compatibility:** no schema change. A round-trip test saves and reopens keyword rules unchanged. An older v4 build's import only applies exact name rules, so it ignores keyword rules.
 
 ## 9d. Categories (*done*)
 
-- **Screen** (`src/ui/Categories.tsx`, from the dashboard footer): add (name, Spending or Money in, optional icon); Spending, Money in and moves between accounts, each category with its icon and how many transactions are in it; *Change* opens rename, icon, hide, and delete for an unused one of the household's own; Hidden lists hidden categories with *Show again*. Protected ones show "Always available".
+- **Screen** (`src/ui/Categories.tsx`; the Categories tab): add (name, Spending or Money in, optional icon); Spending, Money in and moves between accounts, each category with its icon and how many transactions are in it; *Change* opens rename, icon, hide, and delete for an unused one of the household's own; Hidden lists hidden categories with *Show again*. Protected ones show "Always available".
 - **Logic** (`src/review/categories.ts`, pure): `addCategory`, `renameCategory`, `setCategoryHidden`, `setCategoryIcon`, `deleteCategory`, `categoryUse`, `isManageable`, `SYSTEM_CATEGORY_IDS`. None of them changes a transaction or rule.
 - **From the pickers** (`src/ui/NewCategory.tsx`): one `CategoryForm` serves the Categories screen and `NewCategoryDialog`, opened by "+ New category" in the transaction panel and in the rule editor's category picker. The panel adds the category with `addCategory` on the latest ledger and then chooses it for the open transaction like any category button; the rule editor adds it and makes it the form's choice, unsaved until "Save change".
 - **Look** (`src/ui/categoryLook.ts`): `lookFor(category)` takes a chosen icon first, then the built-in look, then a default for the type.
 - **Imports** (`src/import/plan.ts`, and the on-open re-guess in `upgradeLedger`): a built-in first guess into a hidden category becomes Uncategorized, ready to sort. Rules still apply.
+- **Switching type** (`canSwitchKind`, `previewCategoryKind`, `setCategoryKind` in `src/review/categories.ts`; `src/ui/CategoryKind.tsx`): "Move to Money in" / "Move to Spending" for the household's own categories only; built-in ones say they keep their type (`refreshBuiltInCategories` restores it, and some built-in ids are relied on by type). The inline preview runs `summarize()` on the ledger before and after: transactions affected (whole or split part, subcategories included), first and last month, money in and spending before → after, the months that change, and rules kept versus turned off. Came in and Went out move by the same amount, so Left over is unchanged. On confirm, each whole affected transaction's `kind` is recomputed with `kindFor` (moves between accounts and split ones keep theirs); category, source, `ruleId`, note and dates are unchanged; subcategories switch with the parent; rules whose direction contradicts the new type get `deletedAt`. No schema change.
 
 ## 9b. The month dashboard (*done*, phase 2)
 
-- **Screen** (`src/ui/Dashboard.tsx`): a pinned month bar (previous, jump list, next, and "✓ Complete month" or "Not a complete month"); when incomplete, a small badge that opens a popover naming each account and its missing days (Escape or a click elsewhere closes it); a slim one-row header with the house, the name and Lock; *Came in*, *Went out*, *Left over* in whole dollars ("Spent $X more than came in" in clay when negative); comparisons; *Where it went* and *Where it came from* bars; a line for moves between accounts; a footer with ready to sort, all transactions, add statements and backups. Statement PDFs can also be dropped anywhere on it.
+- **Screen** (`src/ui/Dashboard.tsx`, under the app bar, §9e): a pinned month bar (previous, jump list, next, and "✓ Complete month" or "Not a complete month"); when incomplete, a small badge that opens a popover naming each account and its missing days (Escape or a click elsewhere closes it); *Came in*, *Went out*, *Left over* in whole dollars ("Spent $X more than came in" in clay when negative); "N transactions in <month> need a category · Sort them" for the shown month only; comparisons; *Where it went* and *Where it came from* bars; a line for moves between accounts. Statement PDFs can also be dropped anywhere on it.
 - **Model** (`src/dashboard/month.ts`, pure): `availableMonths`, `defaultMonth` (latest complete month, else latest month with transactions), `dashboardMonth` (one `summarize()` over the calendar month; bars, shares, income order, moved ids) and `comparisons`.
 - **Coverage** (`src/domain/coverage.ts`, pure): per account, history = first statement start to last statement end; a month is in scope for an account when the history reaches into it; the account covers it only if the union of its statement periods includes every day. Complete = at least one account in scope and none with missing days. `comparable` also requires the same set of in-scope accounts in both months.
-- **Drilldown:** a bar opens the list with `month`, `categoryId` and a `view` (`spending`, `income` or `moved`). In a view the list keeps exactly the transaction ids `summarize()` counted for that month and category (a split counts in each of its categories), and a line above the list gives the exact total, which equals the bar before rounding. The dashboard's month is kept in the app state, so **← Home** returns to it.
+- **Inline expansion** (`dashboard-expand.css`; `categoryLines` in `src/dashboard/month.ts`): clicking a spending or money-in bar expands its lines beneath it, one bar at a time; the bar again, Close or Escape closes it and returns focus to the bar. Lines are allocations from `allocate()` with the same month range and top-level roll-up as `summarize()`, so they add up exactly to the bar: refunds negative with a "refund" tag, split parts noting "part of $X", newest first, the first 25 with "Show all N". The open bar is kept across tabs and cleared when the month changes. Colours use plain rgba values rather than `color-mix()`, which macOS 12's WebKit lacks.
+- **Drilldown:** a line opens Transactions with that transaction's panel open; "See all in Transactions ›", "Sort these" and the moves line open the list with `month`, `categoryId` and a `view` (`spending`, `income` or `moved`, shown as the Type filter). In a view the list keeps exactly the transaction ids `summarize()` counted for that month and category (a split counts in each of its categories), and a line above the list gives the exact total, which equals the bar before rounding. The dashboard's month is kept in the app state across tabs.
 - **Review screen:** column headings pin while scrolling a statement, and the Add / Cancel bar is pinned to the bottom of the window.
+
+## 9e. The app bar (*done*)
+
+- **Bar** (`src/ui/AppBar.tsx`, `appbar.css`; state in `src/ui/App.tsx`): once a household has transactions, one bar on every view: the house and "Our Household Money"; tabs Home · Transactions · Categories (`nav` labelled "Main", the open tab has `aria-current`); the save status; and ＋ Add statements, Backups and 🔒 Lock. The Transactions tab carries the ready-to-sort count as a badge ("Transactions, N ready to sort").
+- **Views:** App state holds `view` (`home`, `transactions`, `categories`, `backups`), `month`, `expanded`, `transactions` (filters and an optional `selectedId`) and `categoriesPane`. Categories has a Categories · Rules switch (`PaneSwitch`). Backups shows the existing `BackupCard`. The dashboard footer and the per-screen headers and "← Home" links are gone.
+- The landing, unlock, setup, import and restore screens are unchanged and have no bar.
 
 ## 10. Refining parsers without sharing statements (*done*, Phase D)
 
@@ -389,7 +407,11 @@ The types live in `src/domain/types.ts` and the taxonomy in `src/domain/categori
   - restore validation failures change nothing;
   - an interrupted restore leaves current data intact;
   - the pre-restore copy is created.
-- **Interoperability:** in CI, files made by the app are decrypted with the Go `age` tool, and files made by `age` are decrypted by the app. This shows format compatibility; it is not an audit.
+- **Format:** the Rust tests check that the data file, its previous version, backups and the pre-restore copy start with the standard `age-encryption.org/v1` scrypt header and contain no plaintext. They are decrypted only by the app's own `age` crate.
+
+**Not run in CI today** (deferred by the household, 2026-12-16; adding either changes the workflow and needs approval):
+- **Independent `age` interoperability.** No CI step decrypts an app-made file with the reference `age` tool, or opens an `age`-made file in the app. Recovering a backup without the app is therefore expected, not verified (§7, go-live checklist §14).
+- **RustSec advisory check.** No CI step checks `Cargo.lock` against the RustSec advisory database (for example with `cargo audit` or `cargo deny`). Rust dependencies are limited, pinned and scanned for networking crates by `check-desktop-config.mjs`, but known security advisories against them are not checked automatically.
 - **Lock and unlock:** the lock clears state, idle auto-lock fires, and saves are refused while locked.
 - **Migration:** schema migrations, each with a test.
 
@@ -409,11 +431,20 @@ Each phase is small, tested, pushed, and reviewed by you before the next starts.
 | **D. PDF import** *(done)* | pdf.js, parser interface, synthetic layouts, scanned-PDF detection, review screen, diagnostics | Import tests pass |
 | **E1. See and sort** *(done)* | Transaction list (search, month/category/account filters, ready to sort), side panel (category, name, note, "looks right", explicit "also for the others"), conservative starting guesses, plain-English categories, home scoreboard, background saving, failed statements can't be added | Tests pass, including WebKit 15.4 |
 | **E2. Dashboard** *(done)* | Month at a glance (latest full month, easy month switching), where it went and where it came from, drilldown to the list | Totals traceable; tests pass |
-| **E3. Polish** | Illustrations, custom category icons, friendly details | — |
+| **Integrated review** *(built; awaiting the household's Mac review)* | App bar, sortable transaction register, inline dashboard expansion, keyword rules, switching a category's type (§9a–§9e) | Tests pass on synthetic data; the household tries it on the Mac |
+| **E3. Polish** | Illustrations, friendly details (custom category icons were built early, §9d) | — |
 | **F. Go-live** | Checklist in §14 | You import real statements, on your Mac only |
 
 **Getting the app onto your Mac** (no paid signing):
-- The repo is public, so I expect GitHub's macOS runners to be free. That is from my own knowledge and has not been checked from here.
+- The repo is public, and GitHub's standard runners are free for public repositories.
+- **If the repo is made private** (checked against GitHub's billing documentation, 2026-12-16; nothing here has been changed): the same workflow keeps working, with these limits:
+  - Actions time is charged against the account's monthly allowance: $12 of compute on GitHub Free, $18 on GitHub Pro. Each job is rounded up to a whole minute. A macOS runner costs about $0.062 a minute, about ten times Linux.
+  - The `macos-app` job takes about 12–16 minutes, so one push costs roughly $0.80–$1.00 (the three Linux jobs add a few cents). That is about 12 pushes a month on Free and about 18 on Pro.
+  - Without a payment method, Actions stop when the allowance is used up, until the next month. With one, extra use is billed, and a budget can cap it.
+  - Artifact storage is 500 MB on Free and 1 GB on Pro. Each app build is about 4 MB and is kept for 7 days, so this is not a constraint.
+  - Downloading the artifact needs a signed-in account with access to the repository.
+  - Residual risk 3's mitigation "CI builds from public source" (PROJECT_PRINCIPLES §16) would no longer hold as written.
+  - Ways to stay within the allowance, each a workflow or plan decision for the household: run the Mac build only on request or for chosen branches, upgrade the plan, or build on a Mac with `npm run app:build`.
 - CI builds one **universal** ad-hoc-signed `.app` (Intel + Apple Silicon, macOS 12 Monterey or later), zipped, and prints its SHA-256.
 - **Compatibility checks in CI:** both processor types are present; `LSMinimumSystemVersion` is 12.0, and each half of the binary is compiled for macOS 12.0 or earlier. The smoke test runs the Apple Silicon half natively and the Intel half under Rosetta.
   - *Not verifiable in CI:* a real Intel Mac, or macOS 12 itself. GitHub's runners are newer Apple Silicon Macs, so the first launch on the household Mac is the real Monterey test. The artifact is kept for 7 days and contains only code.
