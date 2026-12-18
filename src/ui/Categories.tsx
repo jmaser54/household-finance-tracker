@@ -20,6 +20,7 @@ import {
 } from '../review/categories';
 import type { LedgerDocument } from '../storage/ledger';
 import { lookFor, usualLook } from './categoryLook';
+import { CategoryKindSwitch } from './CategoryKind';
 import { CATEGORY_PROBLEM as PROBLEM, CategoryForm, IconPicker } from './NewCategory';
 import type { SaveState } from './saveQueue';
 
@@ -287,6 +288,7 @@ function CategoryEditor({
           </p>
         </div>
       )}
+      <CategoryKindSwitch ledger={ledger} category={category} onDone={onDone} />
       {deletable && (
         <div class="category-hide">
           <button type="button" class="link-button danger-link" onClick={remove}>

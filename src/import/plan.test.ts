@@ -9,7 +9,7 @@ import type { ParsedStatement } from './parsers/types';
 import type { PdfJs } from './pdfText';
 import { setCategory } from '../review/edits';
 import { addKeywordRule, deleteRule, editRule, ruleUsage } from '../review/rules';
-import { addCategory, renameCategory, setCategoryHidden } from '../review/categories';
+import { addCategory, renameCategory, setCategoryHidden, setCategoryKind } from '../review/categories';
 import { applyImport, planStatements, suggestAccount, type StatementInput } from './plan';
 import { readStatement } from './readStatement';
 
@@ -374,5 +374,28 @@ describe('keyword rules at import', () => {
     }
     expect(payment.transferGroupId).toBe(received.transferGroupId);
     expect(summarize(ruled.transactions, ruled.categories, MARCH).expenseCents).toBe(summarize(plain.transactions, plain.categories, MARCH).expenseCents);
+  });
+});
+
+describe('a category switched between Spending and Money in', () => {
+  it('rules that now point the wrong way stop sorting new imports; the others keep sorting into it', () => {
+    const first = importInto(emptyLedger(), ['checking-2026-03.pdf']);
+    const added = addCategory(first.ledger, { name: 'Side Gig', kind: 'expense' }, () => 'gig');
+    if (!('ledger' in added)) throw new Error('add refused');
+    const grocer = find(added.ledger, 'EXAMPLE GROCER')[0]!;
+    let ledger = setCategory(added.ledger, grocer.id, 'own.gig', { ...options(), alsoOthers: true }).ledger; // money going out
+    const either = addKeywordRule(ledger, { text: 'PAYROLL', categoryId: 'own.gig' }, new Date('2026-04-02T12:00:00Z'), () => 'rule-pay');
+    if ('problem' in either) throw new Error(either.problem);
+    const switched = setCategoryKind(either.ledger, 'own.gig', 'income', new Date('2026-04-03T12:00:00Z'));
+    if ('problem' in switched) throw new Error(switched.problem);
+    expect(switched.rulesTurnedOff).toBe(1);
+    ledger = switched.ledger;
+    const next = importInto(ledger, ['checking-2026-04.pdf']).ledger;
+    const april = (text: string) => find(next, text).filter((t) => t.postedDate.startsWith('2026-04'));
+    expect(april('EXAMPLE GROCER')[0]!.classification).toMatchObject({ categoryId: 'exp.groceries', source: 'heuristic' });
+    for (const pay of april('PAYROLL')) {
+      expect(pay).toMatchObject({ kind: 'income', classification: { categoryId: 'own.gig', source: 'rule', ruleId: 'rule-pay' } });
+    }
+    expect(summarize(next.transactions, next.categories, { start: '2026-04-01', end: '2026-04-30' }).incomeByCategory.some((c) => c.categoryId === 'own.gig')).toBe(true);
   });
 });

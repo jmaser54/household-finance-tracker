@@ -36,13 +36,6 @@
   align-items: baseline;
   padding: 8px 0;
 }
-.keyword-badge {
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--ink-soft);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
 .kind-switch {
   display: grid;
   gap: 8px;
