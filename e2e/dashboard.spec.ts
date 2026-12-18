@@ -60,7 +60,7 @@ test('opens on the latest complete month, and every number opens the transaction
   await expect(page.locator('[data-screen=transactions]')).toBeVisible();
   await expect(month(page)).toHaveValue('2026-03');
   await expect(page.getByRole('combobox', { name: 'Category' })).toHaveValue('exp.groceries');
-  await expect(page.getByRole('button', { name: /^Spending only/ })).toBeVisible();
+  await expect(page.getByRole('combobox', { name: 'Type' })).toHaveValue('spending');
   const total = page.getByTestId('view-total');
   await expect(total).toContainText('Groceries, March 2026:');
   const totalCents = cents(((await total.textContent()) ?? '').split(':')[1] ?? '');
