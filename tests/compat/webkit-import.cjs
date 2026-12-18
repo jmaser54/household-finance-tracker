@@ -84,12 +84,23 @@ const statements = [
   try {
     await page.click('.import-footer button.primary-button');
     await page.waitForSelector('[data-screen=dashboard]');
-    await page.click('text=All transactions');
+    // Home first: a spending bar opens its transactions in place beneath it.
+    await page.click('.dash-bar-button >> nth=0');
+    await page.waitForSelector('.dash-bar-button[aria-expanded=true]');
+    await page.waitForSelector('[data-testid=bar-panel-total]');
+    await page.click('nav[aria-label="Main"] button:has-text("Transactions")');
     await page.waitForSelector('.transaction-row');
+    // The register sorts by a column header.
+    await page.click('th button:has-text("Amount")');
+    await page.waitForSelector('th[aria-sort]');
     await page.fill('input[type=search]', 'Sample Coffee');
     await page.click('.transaction-row >> nth=0');
     await page.click('.detail-panel .category-button:has-text("Eating Out")');
     const chip = await page.textContent('.transaction-row >> nth=0');
+    // Categories → Rules, where keyword rules are made.
+    await page.click('nav[aria-label="Main"] button:has-text("Categories")');
+    await page.click('nav[aria-label="Categories or rules"] button:has-text("Rules")');
+    await page.waitForSelector('[data-screen=rules]');
     reviewOk = /Eating Out/.test(chip ?? '');
   } catch (error) {
     console.log('Transaction list failed:', String(error).slice(0, 300));
