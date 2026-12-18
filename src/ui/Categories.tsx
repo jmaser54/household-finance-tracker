@@ -20,6 +20,7 @@ import {
 } from '../review/categories';
 import type { LedgerDocument } from '../storage/ledger';
 import { lookFor, usualLook } from './categoryLook';
+import { CategoryKindSwitch } from './CategoryKind';
 import { CATEGORY_PROBLEM as PROBLEM, CategoryForm, IconPicker } from './NewCategory';
 
 const KIND_LABEL: Record<Category['kind'], string> = {
@@ -265,10 +266,11 @@ function CategoryEditor({
               ? `Its ${plural(count, 'transaction')} stay in ${category.name} and still count in your totals.`
               : 'You can show it again at any time.'}
             {use.activeRules > 0 &&
-              ` ${plural(use.activeRules, 'rule')} still ${use.activeRules === 1 ? 'sorts' : 'sort'} new transactions into it; you can change ${use.activeRules === 1 ? 'it' : 'them'} under Category rules.`}
+              ` ${plural(use.activeRules, 'rule')} still ${use.activeRules === 1 ? 'sorts' : 'sort'} new transactions into it; you can change ${use.activeRules === 1 ? 'it' : 'them'} under Categories → Rules.`}
           </p>
         </div>
       )}
+      <CategoryKindSwitch ledger={ledger} category={category} onDone={onDone} />
       {deletable && (
         <div class="category-hide">
           <button type="button" class="link-button danger-link" onClick={remove}>

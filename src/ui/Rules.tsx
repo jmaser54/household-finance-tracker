@@ -21,22 +21,20 @@ import {
   type RuleProblem,
 } from '../review/rules';
 import type { LedgerDocument } from '../storage/ledger';
-import { newId } from '../import/ids';
-import { addCategory, type CategoryProblem, type OwnKind } from '../review/categories';
-import { lookFor, shownCategory } from './categoryLook';
-import { NewCategoryDialog, type NewCategoryInput } from './NewCategory';
+import type { OwnKind } from '../review/categories';
+import { isKeywordRule } from '../review/edits';
+import { shownCategory } from './categoryLook';
+import { CategoryPicker, NewKeywordRule, RuleConflictList, ruleLabel, SortPastMatches } from './KeywordRules';
 import { dateLabel } from './labels';
 import { CategoryChip } from './Transactions';
-
-/** The picker's "+ New category" entry; never a category id (those are built-in ids or `own.<uuid>`). */
-const NEW_CATEGORY = 'new-category';
 
 const PROBLEM: Record<RuleProblem, string> = {
   not_found: "This rule couldn't be found.",
   deleted: 'This rule has been deleted, so it can no longer be changed.',
-  empty_name: 'Type the name the rule should match.',
+  empty_name: 'Type the words the rule should match.',
   unknown_category: 'Choose a category.',
-  same_as_another_rule: 'Another rule already matches that name. Change or delete that one instead.',
+  moves_category: 'Keyword rules sort into Spending or Money in only.',
+  same_as_another_rule: 'Another rule already matches that. Change or delete that one instead.',
   unchanged: 'Nothing has changed yet.',
 };
 
@@ -65,9 +63,9 @@ export function RulesScreen({
       <h2 class="visually-hidden">Category rules</h2>
 
       <p class="rules-intro">
-        A rule is saved only when you tick <strong>“Also use my choice…”</strong> while choosing a category. It sorts new
+        A name rule is saved when you tick <strong>“Also use my choice…”</strong> while choosing a category. It sorts new
         transactions with the same name as they're imported. Choosing a category without ticking it changes just that one
-        transaction and saves no rule.
+        transaction and saves no rule. A keyword rule sorts new transactions whose statement says certain words.
       </p>
 
       {unknown.length > 0 && (
@@ -81,7 +79,11 @@ export function RulesScreen({
       {selected ? (
         <RuleDetail key={selected.id} ledger={ledger} rule={selected} onChange={onChange} onBack={() => setSelectedId(null)} />
       ) : (
-        <RuleList ledger={ledger} query={query} onQuery={setQuery} onOpen={setSelectedId} />
+        <>
+          <NewKeywordRule ledger={ledger} problems={PROBLEM} onChange={onChange} />
+          <RuleConflictList ledger={ledger} onOpen={setSelectedId} />
+          <RuleList ledger={ledger} query={query} onQuery={setQuery} onOpen={setSelectedId} />
+        </>
       )}
     </main>
   );
@@ -111,7 +113,8 @@ function RuleList({
       <li key={rule.id}>
         <button type="button" class="rule-row" onClick={() => onOpen(rule.id)} data-rule={rule.match.text}>
           <span class="rule-name">
-            “{rule.match.text}”<span class="rule-meta">{directionText(rule)}</span>
+            {ruleLabel(rule)}
+            <span class="rule-meta">{directionText(rule)}</span>
           </span>
           <CategoryChip category={shownCategory(ledger.categories, rule.set.categoryId ?? '')} movement={false} />
           <span class="rule-meta rule-count">
@@ -143,7 +146,7 @@ function RuleList({
           Rules in use ({searching ? `${active.length} of ${allActive.length}` : active.length})
         </h3>
         {allActive.length === 0 ? (
-          <p class="hint">No rules yet. They appear here when you tick “Also use my choice…” while sorting.</p>
+          <p class="hint">No rules yet. They appear here when you tick “Also use my choice…” while sorting, or add a keyword rule.</p>
         ) : active.length === 0 ? (
           <p class="hint" role="status">
             No rules match “{query.trim()}”.{' '}
@@ -189,28 +192,19 @@ function RuleDetail({
   const [categoryId, setCategoryId] = useState(rule.set.categoryId ?? '');
   const [problem, setProblem] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
-  const [adding, setAdding] = useState(false);
   const [chosen, setChosen] = useState<Set<Id>>(new Set());
   const [pending, setPending] = useState<Pending>(null);
   const deleted = Boolean(rule.deletedAt);
+  const keyword = isKeywordRule(rule);
   const ruleCategory = rule.set.categoryId;
 
   const nameChanged = name.trim() !== rule.match.text;
   const categoryChanged = categoryId !== ruleCategory;
-  const pickable = categories.filter((c) => !c.hidden || c.id === ruleCategory);
-  // "+ New category": the same dialog and addCategory as the transaction panel.
-  // The new category becomes this rule's choice in the form; saving the rule
-  // is still the person's own step, with its explanation shown first.
+  // "+ New category" in the picker: the new category becomes this rule's
+  // choice in the form; saving the rule is still the person's own step.
   const current = categories.find((c) => c.id === categoryId);
   const newKind: OwnKind =
     current?.kind === 'income' || (current?.kind !== 'expense' && rule.match.direction === 'in') ? 'income' : 'expense';
-  const create = (input: NewCategoryInput): CategoryProblem | null => {
-    const result = addCategory(ledger, input, newId);
-    if ('problem' in result) return result.problem;
-    onChange(result.ledger);
-    setCategoryId(result.category.id);
-    return null;
-  };
 
   const save = () => {
     const result = editRule(ledger, rule.id, { name, categoryId }, new Date());
@@ -263,7 +257,7 @@ function RuleDetail({
         ← All rules
       </button>
       <h3 id="rule-heading">
-        “{rule.match.text}” <span class="rule-meta">{directionText(rule)}</span>
+        {ruleLabel(rule)} <span class="rule-meta">{directionText(rule)}</span>
       </h3>
       <p class="rule-now">
         {deleted ? (
@@ -272,8 +266,13 @@ function RuleDetail({
           </>
         ) : (
           <>
-            New transactions named “{rule.match.text}” ({directionText(rule)}) are put in <strong>{nameOf(ruleCategory)}</strong> as
-            they're imported. Anything you've set yourself is never changed by it.
+            {keyword ? (
+              <>New transactions whose statement says “{rule.match.text}”</>
+            ) : (
+              <>New transactions named “{rule.match.text}”</>
+            )}{' '}
+            ({directionText(rule)}) are put in <strong>{nameOf(ruleCategory)}</strong> as they're imported. Anything you've set
+            yourself is never changed by it.
           </>
         )}
       </p>
@@ -292,46 +291,26 @@ function RuleDetail({
           <h4>Change what it does from now on</h4>
           <div class="rule-edit">
             <label class="detail-field">
-              Name to match
+              {keyword ? 'Statement says' : 'Name to match'}
               <input value={name} onInput={(e) => setName(e.currentTarget.value)} />
             </label>
-            <label class="detail-field">
-              Category
-              <select
-                value={categoryId}
-                onChange={(e) => {
-                  const value = e.currentTarget.value;
-                  if (value === NEW_CATEGORY) {
-                    // Keep showing the current choice until a new category exists.
-                    e.currentTarget.value = categoryId;
-                    setAdding(true);
-                  } else setCategoryId(value);
-                }}
-              >
-                {(['expense', 'income', 'transfer'] as const).map((kind) => (
-                  <optgroup key={kind} label={kind === 'expense' ? 'Spending' : kind === 'income' ? 'Money in' : 'Moved between your accounts'}>
-                    {pickable
-                      .filter((c: Category) => c.kind === kind)
-                      .map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {lookFor(c).icon} {c.name}
-                          {c.hidden ? ' (hidden)' : ''}
-                        </option>
-                      ))}
-                  </optgroup>
-                ))}
-                <option value={NEW_CATEGORY}>＋ New category…</option>
-              </select>
-            </label>
+            <CategoryPicker
+              ledger={ledger}
+              value={categoryId}
+              label="Category"
+              kinds={keyword ? ['expense', 'income'] : ['expense', 'income', 'transfer']}
+              newKind={newKind}
+              onPick={setCategoryId}
+              onChange={onChange}
+            />
           </div>
-          {adding && <NewCategoryDialog initialKind={newKind} onCreate={create} onClose={() => setAdding(false)} />}
           {(nameChanged || categoryChanged) && (
             <div class="rule-explain" role="note">
               <p>If you save:</p>
               <ul>
                 {nameChanged && (
                   <li>
-                    New imports named “{name.trim() || '…'}” are matched instead of “{rule.match.text}”.
+                    New imports {keyword ? 'whose statement says' : 'named'} “{name.trim() || '…'}” are matched instead of “{rule.match.text}”.
                   </li>
                 )}
                 {categoryChanged && (
@@ -393,6 +372,8 @@ function RuleDetail({
           )}
         </div>
       )}
+
+      {keyword && !deleted && <SortPastMatches key={rule.updatedAt ?? rule.createdAt} ledger={ledger} rule={rule} onChange={onChange} />}
 
       <div class="rule-section">
         <h4>Past transactions it sorted ({usage.sorted.length})</h4>

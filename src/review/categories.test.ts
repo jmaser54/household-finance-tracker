@@ -17,7 +17,7 @@ import {
   setCategoryIcon,
   SYSTEM_CATEGORY_IDS,
 } from './categories';
-import { ruleFor, setCategory, upgradeLedger } from './edits';
+import { ruleFor, setCategory, upgradeLedger, winningRule } from './edits';
 
 let n = 0;
 const newId = () => `id-${++n}`;
@@ -125,7 +125,7 @@ describe('renaming a category', () => {
     expect(totals(renamed)).toEqual(before);
     expect(get(renamed, 'exp.groceries')).toMatchObject({ name: 'Food Shopping', setByHousehold: { name: true } });
     expect(dashboardMonth(renamed, '2026-03').spending.find((b) => b.categoryId === 'exp.groceries')?.name).toBe('Food Shopping');
-    expect(ruleFor(renamed.rules, 'Example Grocer', -1)?.set.categoryId).toBe('exp.groceries');
+    expect(winningRule(ruleFor(renamed.rules, { merchant: 'Example Grocer', originalDescription: '', amountCents: -1 }))?.set.categoryId).toBe('exp.groceries');
     valid(renamed);
   });
 

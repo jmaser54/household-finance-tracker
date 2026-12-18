@@ -498,8 +498,8 @@ function DetailContent({
       </p>
       {rule && (
         <p class="hint rule-note">
-          Sorted by your rule for “{rule.match.text}”{rule.deletedAt ? ' (since deleted)' : ''}. Rules are listed under
-          Categories → Rules.
+          Sorted by your rule for {rule.match.mode === 'contains' ? 'statements that say ' : ''}“{rule.match.text}”
+          {rule.deletedAt ? ' (since deleted)' : ''}. Rules are listed under Categories → Rules.
         </p>
       )}
 

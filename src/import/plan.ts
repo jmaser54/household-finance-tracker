@@ -10,7 +10,7 @@ import type { DateRange } from '../domain/dates';
 import { matchTransfers } from '../domain/transfers';
 import type { Account, AccountKind, Id, Statement, Transaction } from '../domain/types';
 import type { LedgerDocument } from '../storage/ledger';
-import { kindFor, ruleFor } from '../review/edits';
+import { conflictReason, kindFor, ruleFor, ruleReason, winningRule } from '../review/edits';
 import { classify, merchantFrom } from './classify';
 import type { ParsedStatement, ParsedTransaction } from './parsers/types';
 
@@ -229,15 +229,16 @@ export function applyImport(
       const t = row.transaction;
       const merchant = merchantFrom(t.description);
       let first = classify({ amountCents: t.amountCents!, description: t.description }, kindOf.get(accountId)!);
-      // The person's own "use this for every …" choice outranks the built-in first pass.
-      const rule = ruleFor(next.rules, merchant, t.amountCents!);
+      // The person's own rules outrank the built-in first pass (exact name, then the longest keyword).
+      const match = ruleFor(next.rules, { merchant, originalDescription: t.description, amountCents: t.amountCents! });
+      const rule = winningRule(match);
       const ruleCategory = rule && next.categories.find((c) => c.id === rule.set.categoryId);
       if (rule && ruleCategory) {
         first = {
           kind: kindFor({ kind: first.kind, amountCents: t.amountCents! }, ruleCategory),
           categoryId: ruleCategory.id,
           confidence: 0.9,
-          reasons: [`You chose ${ruleCategory.name} for every "${rule.match.text}"`],
+          reasons: [ruleReason(rule, ruleCategory)],
           needsReview: false,
         };
       } else {
@@ -247,6 +248,8 @@ export function applyImport(
           const categoryId = guessed.kind === 'income' ? 'inc.uncategorized' : 'exp.uncategorized';
           first = { ...first, categoryId, confidence: 0, reasons: ['Choose a category'], needsReview: true };
         }
+        // Rules that disagree sort nothing: the first pass stays, waiting for the person.
+        if (match && 'conflict' in match) first = { ...first, reasons: [...first.reasons, conflictReason(match.conflict)], needsReview: true };
       }
       const transaction: Transaction = {
         id: options.newId(),

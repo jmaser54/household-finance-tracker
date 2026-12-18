@@ -149,17 +149,75 @@ export function setNote(ledger: LedgerDocument, transactionId: Id, note: string)
   };
 }
 
-/** The rule (if any) that puts a new transaction with this name and amount in a category. */
-export function ruleFor(rules: readonly CategorizationRule[], merchant: string, amountCents: number): CategorizationRule | undefined {
-  return rules.find(
-    (r) =>
-      !r.deletedAt &&
-      r.set.categoryId !== undefined &&
-      r.match.field === 'merchant' &&
-      r.match.mode === 'equals' &&
-      sameName(r.match.text, merchant) &&
-      (r.match.direction === undefined || r.match.direction === direction({ amountCents })),
-  );
+/** Text tidied for matching: no outer spaces, single inner spaces, any capitals. */
+export const tidyText = (text: string) => text.trim().replace(/\s+/g, ' ').toLocaleLowerCase();
+
+/** An exact-name rule: the transaction's name is exactly this (the "also" choice). */
+export const isNameRule = (rule: CategorizationRule) => rule.match.field === 'merchant' && rule.match.mode === 'equals';
+
+/** A keyword rule: the statement's original description says this, anywhere in it. */
+export const isKeywordRule = (rule: CategorizationRule) => rule.match.field === 'description' && rule.match.mode === 'contains';
+
+export interface RuleSubject {
+  merchant: string;
+  originalDescription: string;
+  amountCents: number;
+}
+
+/**
+ * Does this rule, on its own, match the transaction? Its direction is
+ * respected; deleted rules and other kinds of rule never match.
+ */
+export function ruleMatchesTransaction(rule: CategorizationRule, t: RuleSubject): boolean {
+  if (rule.deletedAt || rule.set.categoryId === undefined) return false;
+  if (rule.match.direction !== undefined && rule.match.direction !== direction(t)) return false;
+  if (isNameRule(rule)) return sameName(rule.match.text, t.merchant);
+  if (isKeywordRule(rule)) {
+    const keyword = tidyText(rule.match.text);
+    return keyword !== '' && tidyText(t.originalDescription).includes(keyword);
+  }
+  return false;
+}
+
+/** The rule that sorts a transaction, or the keyword rules that disagree about it. */
+export type RuleMatch = { rule: CategorizationRule } | { conflict: CategorizationRule[] };
+
+/**
+ * Which of the person's rules sorts a transaction, used both at import and
+ * when previewing past transactions (PROJECT_PRINCIPLES.md §11):
+ * 1. a rule for its exact name beats any keyword rule;
+ * 2. otherwise the matching keyword rule with the longest keyword wins;
+ * 3. keyword rules tied on length that point to different categories
+ *    disagree: none is applied (`conflict`). Tied rules that agree are one
+ *    answer, credited to the oldest.
+ */
+export function ruleFor(rules: readonly CategorizationRule[], t: RuleSubject): RuleMatch | undefined {
+  const matching = rules.filter((r) => ruleMatchesTransaction(r, t));
+  const named = matching.find(isNameRule);
+  if (named) return { rule: named };
+  const keywords = matching.filter(isKeywordRule);
+  if (keywords.length === 0) return undefined;
+  const longest = Math.max(...keywords.map((r) => tidyText(r.match.text).length));
+  const top = keywords.filter((r) => tidyText(r.match.text).length === longest);
+  if (new Set(top.map((r) => r.set.categoryId)).size > 1) return { conflict: top };
+  return { rule: top[0]! };
+}
+
+/** The winning rule of a `ruleFor` answer, if there is one. */
+export const winningRule = (match: RuleMatch | undefined): CategorizationRule | undefined =>
+  match && 'rule' in match ? match.rule : undefined;
+
+/** The plain-language reason a rule gives for the category it chose. */
+export function ruleReason(rule: CategorizationRule, category: Pick<Category, 'name'>): string {
+  return isKeywordRule(rule) ? `Your rule: statement says “${rule.match.text}”` : `You chose ${category.name} for every "${rule.match.text}"`;
+}
+
+/** Why a transaction was left for the person when their rules disagree. */
+export function conflictReason(rules: readonly CategorizationRule[]): string {
+  const names = rules.map((r) => `“${r.match.text}”`);
+  const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names.join('');
+  const count = names.length === 2 ? 'Two' : names.length === 3 ? 'Three' : String(names.length);
+  return `${count} of your rules match: ${list}`;
 }
 
 /**
