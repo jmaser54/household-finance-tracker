@@ -8,7 +8,7 @@ import { emptyLedger, parseLedger, serializeLedger, type LedgerDocument } from '
 import type { ParsedStatement } from './parsers/types';
 import type { PdfJs } from './pdfText';
 import { setCategory } from '../review/edits';
-import { deleteRule, editRule, ruleUsage } from '../review/rules';
+import { addKeywordRule, deleteRule, editRule, ruleUsage } from '../review/rules';
 import { addCategory, renameCategory, setCategoryHidden } from '../review/categories';
 import { applyImport, planStatements, suggestAccount, type StatementInput } from './plan';
 import { readStatement } from './readStatement';
@@ -308,5 +308,71 @@ describe('choices the person made carry into the next import', () => {
       needsReview: true,
       classification: { categoryId: 'exp.uncategorized' },
     });
+  });
+});
+
+describe('keyword rules at import', () => {
+  const keyword = (ledger: LedgerDocument, text: string, categoryId: string, direction?: 'in' | 'out') => {
+    const added = addKeywordRule(ledger, { text, categoryId, ...(direction ? { direction } : {}) }, new Date('2026-04-02T12:00:00Z'), () => `rule-${++counter}`);
+    if ('problem' in added) throw new Error(added.problem);
+    return added;
+  };
+  const marchOnly = () => importInto(emptyLedger(), ['checking-2026-03.pdf']).ledger;
+  const aprilGrocer = (ledger: LedgerDocument) => find(ledger, 'EXAMPLE GROCER').find((t) => t.postedDate.startsWith('2026-04'))!;
+
+  it('sorts new transactions whose statement says the keyword, and changes nothing already saved', () => {
+    const march = marchOnly();
+    const { ledger, rule } = keyword(march, ' grocer  #12 ', 'exp.shopping', 'out');
+    expect(ledger.transactions).toEqual(march.transactions);
+    const next = importInto(ledger, ['checking-2026-04.pdf']).ledger;
+    expect(aprilGrocer(next)).toMatchObject({
+      kind: 'purchase',
+      needsReview: false,
+      classification: { categoryId: 'exp.shopping', source: 'rule', ruleId: rule.id, reasons: ['Your rule: statement says “grocer #12”'] },
+    });
+    // March stays as the first pass left it.
+    expect(find(next, 'EXAMPLE GROCER').find((t) => t.postedDate.startsWith('2026-03'))!.classification.categoryId).toBe('exp.groceries');
+  });
+
+  it('respects direction: a keyword rule for money coming in leaves purchases alone', () => {
+    const { ledger } = keyword(marchOnly(), 'GROCER', 'inc.other', 'in');
+    const next = importInto(ledger, ['checking-2026-04.pdf']).ledger;
+    expect(aprilGrocer(next).classification).toMatchObject({ categoryId: 'exp.groceries', source: 'heuristic' });
+  });
+
+  it('an exact name rule beats any keyword rule, and the longest keyword beats a shorter one', () => {
+    const march = marchOnly();
+    const grocer = find(march, 'EXAMPLE GROCER')[0]!;
+    const named = setCategory(march, grocer.id, 'exp.dining', { ...options(), alsoOthers: true }).ledger;
+    const withKeyword = keyword(named, 'GROCER #12 PURCHASE', 'exp.shopping').ledger;
+    expect(aprilGrocer(importInto(withKeyword, ['checking-2026-04.pdf']).ledger).classification.categoryId).toBe('exp.dining');
+
+    const longer = keyword(keyword(march, 'GROCER', 'exp.shopping').ledger, 'EXAMPLE GROCER', 'exp.other').ledger;
+    expect(aprilGrocer(importInto(longer, ['checking-2026-04.pdf']).ledger).classification.categoryId).toBe('exp.other');
+  });
+
+  it('rules that disagree sort nothing: the first pass stays and the transaction waits, with a reason naming them', () => {
+    const both = keyword(keyword(marchOnly(), 'GROCER', 'exp.shopping', 'out').ledger, 'grocer', 'exp.other').ledger;
+    const april = aprilGrocer(importInto(both, ['checking-2026-04.pdf']).ledger);
+    expect(april).toMatchObject({ needsReview: true, classification: { categoryId: 'exp.groceries', source: 'heuristic' } });
+    expect(april.classification.ruleId).toBeUndefined();
+    expect(april.classification.reasons).toContain('Two of your rules match: “GROCER” and “grocer”');
+    // Tied rules that agree are one answer.
+    const agree = keyword(keyword(marchOnly(), 'GROCER', 'exp.shopping', 'out').ledger, 'grocer', 'exp.shopping');
+    const sorted = aprilGrocer(importInto(agree.ledger, ['checking-2026-04.pdf']).ledger);
+    expect(sorted).toMatchObject({ needsReview: false, classification: { categoryId: 'exp.shopping', source: 'rule' } });
+    expect(sorted.classification.ruleId).toBe(agree.ledger.rules[0]!.id); // the oldest
+  });
+
+  it('a keyword rule cannot turn a matched card payment into spending', () => {
+    const files = ['checking-2026-03.pdf', 'card-2026-03.pdf'];
+    const plain = importInto(emptyLedger(), files).ledger;
+    const ruled = importInto(keyword(emptyLedger(), 'PAYMENT', 'exp.shopping').ledger, files).ledger;
+    const [payment, received] = [find(ruled, 'PAYMENT TO EXAMPLE CARD')[0]!, find(ruled, 'PAYMENT - THANK YOU')[0]!];
+    for (const t of [payment, received]) {
+      expect(t).toMatchObject({ kind: 'card_payment', classification: { categoryId: 'xfer.card_payment', source: 'heuristic' } });
+    }
+    expect(payment.transferGroupId).toBe(received.transferGroupId);
+    expect(summarize(ruled.transactions, ruled.categories, MARCH).expenseCents).toBe(summarize(plain.transactions, plain.categories, MARCH).expenseCents);
   });
 });

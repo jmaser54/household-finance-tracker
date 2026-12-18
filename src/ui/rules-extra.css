@@ -1,0 +1,62 @@
+/* Keyword rules and switching a category's type (Rules and Categories panes). */
+.keyword-new {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+}
+.keyword-after {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+}
+.keyword-after p {
+  margin: 0;
+}
+.keyword-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px;
+}
+.keyword-fields input,
+.keyword-fields select {
+  font: inherit;
+  padding: 8px 10px;
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+  background: var(--paper);
+  color: var(--ink);
+}
+.keyword-live {
+  font-weight: 700;
+}
+.keyword-conflict {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  align-items: baseline;
+  padding: 8px 0;
+}
+.keyword-badge {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-soft);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.kind-switch {
+  display: grid;
+  gap: 8px;
+}
+.kind-switch p,
+.kind-switch ul {
+  margin: 0;
+}
+.kind-months {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+  font-size: 14px;
+  max-height: 200px;
+  overflow-y: auto;
+}

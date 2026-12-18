@@ -15,9 +15,17 @@
  */
 import type { CategorizationRule, Category, Id, Transaction } from '../domain/types';
 import type { LedgerDocument } from '../storage/ledger';
-import { direction, placeIn, sameName } from './edits';
+import { direction, isKeywordRule, sameName, placeIn, ruleFor, ruleMatchesTransaction, ruleReason, tidyText } from './edits';
 
-export type RuleProblem = 'not_found' | 'deleted' | 'empty_name' | 'unknown_category' | 'same_as_another_rule' | 'unchanged';
+export type RuleProblem =
+  | 'not_found'
+  | 'deleted'
+  | 'empty_name'
+  | 'unknown_category'
+  /** Keyword rules sort into Spending or Money in only, never into moves between accounts. */
+  | 'moves_category'
+  | 'same_as_another_rule'
+  | 'unchanged';
 
 export interface RuleUsage {
   /** Current category came from this rule: the only ones rule actions may change. */
@@ -77,19 +85,27 @@ export function editRule(
   const rule = ledger.rules.find((r) => r.id === ruleId);
   if (!rule) return { problem: 'not_found' };
   if (rule.deletedAt) return { problem: 'deleted' };
-  const name = (change.name ?? rule.match.text).trim();
+  const keyword = isKeywordRule(rule);
+  const name = keyword ? tidyKeyword(change.name ?? rule.match.text) : (change.name ?? rule.match.text).trim();
   const categoryId = change.categoryId ?? ruleCategory(rule);
   if (!name) return { problem: 'empty_name' };
-  if (!categoryId || !ledger.categories.some((c) => c.id === categoryId)) return { problem: 'unknown_category' };
+  const category = categoryId ? ledger.categories.find((c) => c.id === categoryId) : undefined;
+  if (!category) return { problem: 'unknown_category' };
+  if (keyword && category.kind === 'transfer') return { problem: 'moves_category' };
   if (name === rule.match.text && categoryId === ruleCategory(rule)) return { problem: 'unchanged' };
   const clash = activeRules(ledger).some(
-    (r) => r.id !== rule.id && r.match.field === rule.match.field && sameName(r.match.text, name) && r.match.direction === rule.match.direction,
+    (r) =>
+      r.id !== rule.id &&
+      r.match.field === rule.match.field &&
+      r.match.mode === rule.match.mode &&
+      (keyword ? tidyText(r.match.text) === tidyText(name) : sameName(r.match.text, name)) &&
+      r.match.direction === rule.match.direction,
   );
   if (clash) return { problem: 'same_as_another_rule' };
   const next: CategorizationRule = {
     ...rule,
     match: { ...rule.match, text: name },
-    set: { ...rule.set, categoryId },
+    set: { ...rule.set, categoryId: category.id },
     updatedAt: now.toISOString(),
   };
   return { ledger: { ...ledger, rules: ledger.rules.map((r) => (r.id === rule.id ? next : r)) } };
@@ -145,7 +161,7 @@ export function bringInLine(ledger: LedgerDocument, ruleId: Id, ids: readonly Id
           source: 'rule',
           confidence: 0.9,
           ruleId: rule.id,
-          reasons: [`You chose ${category.name} for every "${rule.match.text}"`],
+          reasons: [ruleReason(rule, category)],
         })
       : t,
   );
@@ -203,7 +219,157 @@ export function sendBack(ledger: LedgerDocument, ruleId: Id, ids: readonly Id[])
  * extra spaces? Used only to narrow the list; it never changes a rule.
  */
 export function ruleMatches(rule: CategorizationRule, query: string): boolean {
-  const tidy = (text: string) => text.trim().replace(/\s+/g, ' ').toLocaleLowerCase();
-  const wanted = tidy(query);
-  return wanted === '' || tidy(rule.match.text).includes(wanted);
+  const wanted = tidyText(query);
+  return wanted === '' || tidyText(rule.match.text).includes(wanted);
+}
+
+/** A keyword as saved: outer spaces gone and inner runs of spaces made one, capitals kept. */
+const tidyKeyword = (text: string) => text.trim().replace(/\s+/g, ' ');
+
+export interface KeywordRuleInput {
+  /** What the statement says, anywhere in its original description. */
+  text: string;
+  categoryId: Id;
+  /** Money going out, coming in, or either when absent. */
+  direction?: 'in' | 'out';
+}
+
+/**
+ * Saves a keyword rule: transactions imported from now on whose statement
+ * description contains the keyword go to its category (see `ruleFor` for
+ * which rule wins). No past transaction changes; that is `applyToPast`.
+ */
+export function addKeywordRule(
+  ledger: LedgerDocument,
+  input: KeywordRuleInput,
+  now: Date,
+  newId: () => Id,
+): { ledger: LedgerDocument; rule: CategorizationRule } | { problem: RuleProblem } {
+  const text = tidyKeyword(input.text);
+  if (!text) return { problem: 'empty_name' };
+  const category = ledger.categories.find((c) => c.id === input.categoryId);
+  if (!category) return { problem: 'unknown_category' };
+  if (category.kind === 'transfer') return { problem: 'moves_category' };
+  const clash = activeRules(ledger).some(
+    (r) => isKeywordRule(r) && tidyText(r.match.text) === tidyText(text) && r.match.direction === input.direction,
+  );
+  if (clash) return { problem: 'same_as_another_rule' };
+  const rule: CategorizationRule = {
+    id: newId(),
+    match: { field: 'description', mode: 'contains', text, ...(input.direction ? { direction: input.direction } : {}) },
+    set: { categoryId: category.id },
+    origin: 'user_created',
+    createdAt: now.toISOString(),
+  };
+  return { ledger: { ...ledger, rules: [...ledger.rules, rule] }, rule };
+}
+
+/** Why a past transaction the rule matches would be left as it is. */
+export type LeftAloneReason =
+  /** Set or confirmed by the person, or split by them. */
+  | 'yours'
+  /** Another rule outranks this one for it (an exact name, or a longer keyword). */
+  | 'other_rule'
+  /** One side of a move between the household's accounts. */
+  | 'move'
+  /** Rules tied for it disagree, so none applies. */
+  | 'disagree'
+  /** Already in the rule's category. */
+  | 'already';
+
+export interface ApplyToPastPreview {
+  toCategoryId: Id;
+  /** Every saved transaction the rule matches on its own. */
+  matched: number;
+  /** Those that would change, with their category now. */
+  changes: { transaction: Transaction; fromCategoryId: Id }[];
+  /** How many matches are left as they are, and why. */
+  left: Record<LeftAloneReason, number>;
+  /** The other rules this one ties with on some past transaction. */
+  disagreesWith: CategorizationRule[];
+}
+
+/** What sorting past matches with this rule would do, without changing anything. */
+export function previewApplyToPast(ledger: LedgerDocument, ruleId: Id): ApplyToPastPreview | { problem: RuleProblem } {
+  const rule = ledger.rules.find((r) => r.id === ruleId);
+  if (!rule) return { problem: 'not_found' };
+  if (rule.deletedAt) return { problem: 'deleted' };
+  const toCategoryId = ruleCategory(rule);
+  if (!toCategoryId || !ledger.categories.some((c) => c.id === toCategoryId)) return { problem: 'unknown_category' };
+  const rules = activeRules(ledger);
+  const left: Record<LeftAloneReason, number> = { yours: 0, other_rule: 0, move: 0, disagree: 0, already: 0 };
+  const changes: ApplyToPastPreview['changes'] = [];
+  const disagreesWith = new Map<Id, CategorizationRule>();
+  let matched = 0;
+  for (const t of ledger.transactions) {
+    if (!ruleMatchesTransaction(rule, t)) continue;
+    matched++;
+    const winner = ruleFor(rules, t);
+    if (t.classification.source === 'user' || t.splits) left.yours++;
+    else if (t.transferGroupId || t.kind === 'transfer' || t.kind === 'card_payment') left.move++;
+    else if (winner && 'conflict' in winner) {
+      left.disagree++;
+      for (const r of winner.conflict) if (r.id !== rule.id) disagreesWith.set(r.id, r);
+    } else if (winner?.rule.id !== rule.id) left.other_rule++;
+    else if (t.classification.categoryId === toCategoryId) left.already++;
+    else changes.push({ transaction: t, fromCategoryId: t.classification.categoryId });
+  }
+  return { toCategoryId, matched, changes, left, disagreesWith: [...disagreesWith.values()] };
+}
+
+/**
+ * Sorts the chosen past transactions with this rule, after `previewApplyToPast`.
+ * Eligibility is checked again here: anything the person set or confirmed,
+ * moves between accounts, split transactions, and ones another rule outranks
+ * or rules disagree about are never changed.
+ */
+export function applyToPast(ledger: LedgerDocument, ruleId: Id, ids: readonly Id[]): { ledger: LedgerDocument; changed: number } {
+  const preview = previewApplyToPast(ledger, ruleId);
+  if ('problem' in preview) return { ledger, changed: 0 };
+  const chosen = new Set(ids);
+  const ok = new Set(preview.changes.map((c) => c.transaction.id).filter((id) => chosen.has(id)));
+  if (ok.size === 0) return { ledger, changed: 0 };
+  const rule = ledger.rules.find((r) => r.id === ruleId)!;
+  const category = ledger.categories.find((c) => c.id === preview.toCategoryId)!;
+  const transactions = ledger.transactions.map((t) =>
+    ok.has(t.id)
+      ? placeIn(t, category, { categoryId: category.id, source: 'rule', confidence: 0.9, ruleId: rule.id, reasons: [ruleReason(rule, category)] })
+      : t,
+  );
+  return { ledger: { ...ledger, transactions }, changed: ok.size };
+}
+
+const PREVIEW_ID = 'keyword-rule-preview';
+
+/**
+ * The live line under the new keyword rule form: what the rule would match
+ * among saved transactions if it were saved now. Changes nothing.
+ */
+export function previewKeywordRule(ledger: LedgerDocument, input: KeywordRuleInput): ApplyToPastPreview | { problem: RuleProblem } {
+  const added = addKeywordRule(ledger, input, new Date(0), () => PREVIEW_ID);
+  if ('problem' in added) return added;
+  return previewApplyToPast(added.ledger, PREVIEW_ID);
+}
+
+export interface RuleConflict {
+  /** Keyword rules in use that tie on these transactions and point to different categories. */
+  rules: CategorizationRule[];
+  /** Saved transactions they disagree about. */
+  transactions: Transaction[];
+}
+
+/** Sets of keyword rules that disagree about at least one saved transaction. */
+export function ruleConflicts(ledger: LedgerDocument): RuleConflict[] {
+  const rules = activeRules(ledger);
+  if (!rules.some(isKeywordRule)) return [];
+  const byRules = new Map<string, RuleConflict>();
+  for (const t of ledger.transactions) {
+    const match = ruleFor(rules, t);
+    if (!match || !('conflict' in match)) continue;
+    const key = match.conflict.map((r) => r.id).join(' ');
+    const entry = byRules.get(key) ?? { rules: match.conflict, transactions: [] };
+    entry.transactions.push(t);
+    byRules.set(key, entry);
+  }
+  return [...byRules.values()];
 }

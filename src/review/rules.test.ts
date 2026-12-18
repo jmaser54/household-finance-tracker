@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Transaction } from '../domain/types';
 import { emptyLedger, parseLedger, serializeLedger, type LedgerDocument } from '../storage/ledger';
-import { looksRight, ruleFor, setCategory } from './edits';
+import { looksRight, ruleFor, setCategory, winningRule } from './edits';
 import {
   activeRules,
   bringInLine,
@@ -91,7 +91,7 @@ describe('editing a rule', () => {
     const edited = ok(editRule(ledger, ruleId, { categoryId: 'exp.groceries' }, now)).ledger;
     expect(edited.transactions).toEqual(ledger.transactions);
     expect(edited.rules[0]).toMatchObject({ set: { categoryId: 'exp.groceries' }, updatedAt: now.toISOString() });
-    expect(ruleFor(edited.rules, 'corner market', -100)?.set.categoryId).toBe('exp.groceries');
+    expect(winningRule(ruleFor(edited.rules, { merchant: 'corner market', originalDescription: '', amountCents: -100 }))?.set.categoryId).toBe('exp.groceries');
     // The two it sorted now differ from what it says, and are shown as such.
     expect(ruleUsage(edited, ruleId).differs.map((t) => t.id)).toEqual(['b', 'c']);
     valid(edited);
@@ -102,7 +102,7 @@ describe('editing a rule', () => {
     ledger = setCategory(ledger, 'e', 'exp.health', options(true)).ledger;
     const renamed = ok(editRule(ledger, ruleId, { name: '  Corner Mkt ' }, now)).ledger;
     expect(renamed.rules.find((r) => r.id === ruleId)!.match.text).toBe('Corner Mkt');
-    expect(ruleFor(renamed.rules, 'Corner Market', -100)).toBeUndefined();
+    expect(winningRule(ruleFor(renamed.rules, { merchant: 'Corner Market', originalDescription: '', amountCents: -100 }))).toBeUndefined();
     expect(renamed.transactions).toEqual(ledger.transactions);
     expect(editRule(ledger, ruleId, { name: 'other shop' }, now)).toEqual({ problem: 'same_as_another_rule' });
     expect(editRule(ledger, ruleId, { name: '   ' }, now)).toEqual({ problem: 'empty_name' });
@@ -117,7 +117,7 @@ describe('deleting a rule', () => {
     const deleted = ok(deleteRule(ledger, ruleId, now)).ledger;
     expect(deleted.transactions).toEqual(ledger.transactions);
     expect(activeRules(deleted)).toEqual([]);
-    expect(ruleFor(deleted.rules, 'Corner Market', -100)).toBeUndefined();
+    expect(winningRule(ruleFor(deleted.rules, { merchant: 'Corner Market', originalDescription: '', amountCents: -100 }))).toBeUndefined();
     // Kept, so what it sorted can still be traced and reviewed.
     expect(deleted.rules).toHaveLength(1);
     expect(ruleUsage(deleted, ruleId).sorted.map((t) => t.id)).toEqual(['b', 'c']);
@@ -131,7 +131,7 @@ describe('deleting a rule', () => {
     const again = setCategory(deleted, 'b', 'exp.groceries', options(true)).ledger;
     expect(again.rules).toHaveLength(2);
     expect(again.rules.find((r) => r.id === ruleId)).toMatchObject({ deletedAt: now.toISOString(), set: { categoryId: 'exp.shopping' } });
-    expect(ruleFor(again.rules, 'Corner Market', -100)?.id).not.toBe(ruleId);
+    expect(winningRule(ruleFor(again.rules, { merchant: 'Corner Market', originalDescription: '', amountCents: -100 }))?.id).not.toBe(ruleId);
   });
 });
 
